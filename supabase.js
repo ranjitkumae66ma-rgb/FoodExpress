@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = 'https://bkyjvwfvoobnalzylpbo.supabase.co';
 
 // Replace this with your Supabase publishable or anon key.
-const SUPABASE_ANON_KEY = 'PASTE_YOUR_SUPABASE_ANON_KEY_HERE';
+const SUPABASE_ANON_KEY = const SUPABASE_ANON_KEY = 'sb_publishable_आपकी_असली_key';
 
 export const supabase = createClient(
   SUPABASE_URL,
