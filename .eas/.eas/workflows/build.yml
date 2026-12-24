@@ -15,4 +15,3 @@ jobs:
     params:
       platform: android
       profile: preview
-
