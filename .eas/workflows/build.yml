@@ -11,3 +11,8 @@ jobs:
     params:
       platform: android
       profile: preview
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+        with:
+          node: 22
