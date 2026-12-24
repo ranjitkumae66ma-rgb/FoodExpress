@@ -1,0 +1,17 @@
+
+name: Android APK Build
+
+defaults:
+  tools:
+    node: "22.23.3"
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_android:
+    name: Build Android APK
+    type: build
+    params:
+      platform: android
+      profile: preview
