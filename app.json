@@ -6,14 +6,21 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
       "backgroundColor": "#681C28"
     },
     "android": {
       "package": "com.foodexpress.app",
-      "versionCode": 1
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#681C28"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.foodexpress.app"
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }

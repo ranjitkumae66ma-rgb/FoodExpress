@@ -1,10 +1,15 @@
 import React from 'react';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
-import OrderCard, { statusText } from './OrderCard';
+import OrderCard from './OrderCard';
 import { Body, Button, Status, showError, useLoad } from './ui';
 
 const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
+const actionText = (t, s) => ({
+  accepted: t('स्वीकार करें', 'Accept'),
+  preparing: t('बनाना शुरू करें', 'Start preparing'),
+  ready: t('तैयार है', 'Mark ready')
+}[s]);
 
 // Used by both Owner and Staff. The database limits staff to their own restaurant.
 export default function KitchenOrders({ isOwner, restaurantId }) {
@@ -29,7 +34,7 @@ export default function KitchenOrders({ isOwner, restaurantId }) {
           {!['delivered', 'cancelled'].includes(order.status) && <Contact orderId={order.id} />}
           {NEXT[order.status] && (
             <>
-              <Button title={statusText(t, NEXT[order.status])}
+              <Button title={actionText(t, NEXT[order.status])}
                 onPress={() => call('set_order_status', { p_order: order.id, p_status: NEXT[order.status] })} />
               <Button light title={t('रद्द करें', 'Cancel')}
                 onPress={() => call('set_order_status', { p_order: order.id, p_status: 'cancelled' })} />

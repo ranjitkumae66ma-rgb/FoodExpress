@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ImageBackground, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from './supabase';
 import { LangProvider, useLang } from './src/i18n';
 import Login from './src/Login';
@@ -28,6 +28,7 @@ function Root() {
   }, []);
 
   return (
+    <ImageBackground source={require('./assets/background.png')} style={{ flex: 1, backgroundColor: C.maroon }}>
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" backgroundColor={C.maroon} />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -45,6 +46,7 @@ function Root() {
           : <Login />}
       </ScrollView>
     </SafeAreaView>
+    </ImageBackground>
   );
 }
 
@@ -69,7 +71,7 @@ function Panel({ userId }) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.maroon, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
+  safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
   container: { padding: 16, paddingBottom: 70 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
   logo: { color: C.gold, fontSize: 30, fontWeight: '900', letterSpacing: 3 },

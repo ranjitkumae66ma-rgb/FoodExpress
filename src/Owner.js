@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Image, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import KitchenOrders from './KitchenOrders';
@@ -53,6 +54,28 @@ function MenuAdmin({ restaurantId }) {
     q.reload();
     return true;
   }
+  async function pickPhoto() {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [4, 3], quality: 0.6
+      });
+      if (result.canceled) return;
+      setBusy(true);
+      const { uri, mimeType = 'image/jpeg' } = result.assets[0];
+      const extension = { 'image/png': 'png', 'image/webp': 'webp' }[mimeType] || 'jpg';
+      const path = `${restaurantId}/${Date.now()}.${extension}`;
+      const bytes = await (await fetch(uri)).arrayBuffer();
+      const bucket = supabase.storage.from('menu-images');
+      const { error } = await bucket.upload(path, bytes, { contentType: mimeType });
+      if (error) throw error;
+      const url = bucket.getPublicUrl(path).data.publicUrl;
+      setForm(f => ({ ...f, image_url: url }));
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save() {
     setBusy(true);
     const row = {
@@ -75,7 +98,8 @@ function MenuAdmin({ restaurantId }) {
         <Input placeholder={t('नाम', 'Name')} {...field('name')} />
         <Input placeholder={t('विवरण', 'Description')} {...field('description')} />
         <Input placeholder={t('कीमत ₹', 'Price ₹')} keyboardType="decimal-pad" {...field('price')} />
-        <Input placeholder={t('फ़ोटो का web link (वैकल्पिक)', 'Photo web link (optional)')} autoCapitalize="none" {...field('image_url')} />
+        {!!form.image_url && <Image source={{ uri: form.image_url }} style={{ width: '100%', height: 160, borderRadius: 10, marginTop: 8 }} />}
+        <Button light title={t('Phone से फ़ोटो चुनें', 'Choose photo from phone')} disabled={busy} onPress={pickPhoto} />
         <Button title={t('सेव करें', 'Save')} disabled={busy || !valid} onPress={save} />
         {form.id && <Button light title={t('रद्द', 'Cancel')} onPress={() => setForm(blank)} />}
       </Card>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Alert, Image, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard from './OrderCard';
@@ -65,11 +65,12 @@ function Menu({ restaurant, cart, add, back }) {
     .eq('restaurant_id', restaurant.id).eq('is_available', true).order('name'), [restaurant.id]);
   return (
     <>
-      <Button title={'‹ ' + restaurant.name} onPress={back} />
+      <TouchableOpacity onPress={back}><Note>{'‹ ' + restaurant.name}</Note></TouchableOpacity>
       <Status {...q} empty={t('मेनू अभी खाली है', 'The menu is empty')} />
       {q.data?.map(item => (
         <Card key={item.id}>
-          {!!item.image_url && <Image source={{ uri: item.image_url }} style={{ height: 150, borderRadius: 10, marginBottom: 8 }} />}
+          <Image source={item.image_url ? { uri: item.image_url } : require('../assets/dish.png')}
+            style={{ width: '100%', height: 160, borderRadius: 10, marginBottom: 8 }} />
           <Title>{item.name}</Title>
           {!!item.description && <Body>{item.description}</Body>}
           <Body>{money(item.price)}</Body>
