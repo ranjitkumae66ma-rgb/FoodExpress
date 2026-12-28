@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, Image, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Linking, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard from './OrderCard';
 import { Body, Button, Card, Input, Note, Status, Tabs, Title, money, showError, useLoad } from './ui';
+
+const PAY_LINK = 'https://razorpay.me/@ranjitdbhagat';
 
 export default function Customer({ profile }) {
   const { t } = useLang();
@@ -119,7 +121,7 @@ function Cart({ restaurant, cart, add, done }) {
       ))}
       <Input placeholder={t('नवसारी का पूरा डिलीवरी पता', 'Full delivery address in Navsari')} multiline value={address} onChangeText={setAddress} />
       <Body>{t('कुल', 'Total')}: {money(total)}</Body>
-      {[['cash', t('कैश ऑन डिलीवरी', 'Cash on delivery')], ['upi', t('डिलीवरी पर UPI', 'UPI on delivery')]].map(([id, label]) => (
+      {[['cash', t('कैश ऑन डिलीवरी', 'Cash on delivery')], ['upi', t('UPI / Razorpay', 'UPI / Razorpay')]].map(([id, label]) => (
         <Button key={id} light={payment !== id} title={label} onPress={() => setPayment(id)} />
       ))}
       <Button title={t('ऑर्डर करें', 'Place order')} disabled={busy || !address.trim()} onPress={place} />
@@ -137,6 +139,15 @@ function Orders({ userId }) {
       {q.data?.map(order => (
         <OrderCard key={order.id} order={order}>
           {!['delivered', 'cancelled'].includes(order.status) && <DeliveryOtp orderId={order.id} />}
+          {order.payment_method === 'upi' && order.payment_status !== 'paid'
+            && ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) && (
+            <>
+              <Body>{t('Razorpay पर यह रकम डालें', 'Enter this amount on Razorpay')}: {money(order.total_amount)} (#{order.id.slice(0, 8)})</Body>
+              <Body>{t('पैसे दे चुके हैं तो दोबारा न दें। डिलीवरी वाले को payment दिखाएँ।', 'Already paid? Do not pay again. Show the payment to the delivery partner.')}</Body>
+              <Button title={t('Razorpay से अभी भुगतान करें', 'Pay now with Razorpay')}
+                onPress={() => Linking.openURL(PAY_LINK).catch(showError)} />
+            </>
+          )}
           {order.status === 'pending' && (
             <Button light title={t('ऑर्डर रद्द करें', 'Cancel order')} onPress={async () => {
               const { error } = await supabase.rpc('cancel_my_order', { p_order: order.id });

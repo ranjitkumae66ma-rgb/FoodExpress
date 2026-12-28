@@ -22,7 +22,7 @@ export default function OrderCard({ order, children }) {
         <Body key={i.id}>{i.quantity} × {i.item_name} — {money(i.subtotal)}</Body>
       ))}
       <Body>{order.delivery_address}</Body>
-      <Body>{money(order.total_amount)} · {order.payment_method === 'cash' ? t('कैश', 'Cash') : t('डिलीवरी पर UPI', 'UPI on delivery')}</Body>
+      <Body>{money(order.total_amount)} · {order.payment_method === 'cash' ? t('कैश', 'Cash') : 'UPI / Razorpay'}</Body>
       {children}
     </Card>
   );

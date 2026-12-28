@@ -88,7 +88,7 @@ function Job({ order, reload }) {
       {order.status === 'out_for_delivery' && (
         <>
           {order.payment_method === 'upi' && order.payment_status !== 'paid' && (
-            <Title>{t('OTP से पहले UPI से पैसे मिलने की जाँच करें', 'Confirm UPI money received before OTP')}: {money(order.total_amount)}</Title>
+            <Title>{t('OTP से पहले जाँचें कि पैसे मिले (UPI या Razorpay)', 'Before OTP, confirm money received (UPI or Razorpay)')}: {money(order.total_amount)}</Title>
           )}
           <Input placeholder={t('ग्राहक का 4 अंकों का OTP', "Customer's 4-digit OTP")} keyboardType="number-pad" maxLength={4} value={otp} onChangeText={setOtp} />
           <Button title={t('डिलीवरी पूरी करें', 'Complete delivery')} disabled={otp.length !== 4} onPress={complete} />
