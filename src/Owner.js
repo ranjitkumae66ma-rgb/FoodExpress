@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, Image, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import KitchenOrders from './KitchenOrders';
-import { Body, Button, Card, Input, Status, Tabs, Title, money, showError, useLoad } from './ui';
+import { Body, Button, Card, Input, Status, Tabs, Title, money, confirm, showError, useBack, useLoad } from './ui';
 
 export default function Owner({ profile }) {
   const { t } = useLang();
   const [tab, setTab] = useState('orders');
   const [picked, setPicked] = useState(null);
+  useBack(tab !== 'orders', useCallback(() => setTab('orders'), []));
   const q = useLoad(() => supabase.from('restaurants').select('*').order('name'));
   const restaurant = q.data?.find(r => r.id === (picked || profile.restaurant_id)) || q.data?.[0];
 
@@ -30,6 +31,7 @@ export default function Owner({ profile }) {
           {q.data?.length > 1 && <Tabs value={restaurant.id} onChange={setPicked} items={q.data.map(r => [r.id, r.name])} />}
           {restaurant && tab === 'menu' && <MenuAdmin key={restaurant.id} restaurantId={restaurant.id} />}
           {restaurant && tab === 'shop' && <Shop key={restaurant.id} restaurant={restaurant} saved={q.reload} />}
+          {tab === 'shop' && <NewRestaurant saved={q.reload} />}
           {restaurant && tab === 'team' && <Team key={restaurant.id} restaurantId={restaurant.id} />}
           {tab === 'team' && <PartnerBanks />}
         </>
@@ -38,13 +40,14 @@ export default function Owner({ profile }) {
   );
 }
 
-const blank = { name: '', description: '', price: '', image_url: '' };
+const blank = { name: '', description: '', price: '', image_url: '', category_id: null };
 
 function MenuAdmin({ restaurantId }) {
   const { t } = useLang();
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const q = useLoad(() => supabase.from('menu_items').select('*').eq('restaurant_id', restaurantId).order('name'), [restaurantId]);
+  const categories = useLoad(() => supabase.from('categories').select('*').eq('restaurant_id', restaurantId).order('sort_order'), [restaurantId]);
   const field = key => ({ value: form[key], onChangeText: v => setForm(f => ({ ...f, [key]: v })) });
   const price = Number(form.price);
   const valid = form.name.trim() && form.price.trim() && Number.isFinite(price) && price >= 0;
@@ -81,6 +84,7 @@ function MenuAdmin({ restaurantId }) {
     setBusy(true);
     const row = {
       restaurant_id: restaurantId, name: form.name.trim(), price,
+      category_id: form.category_id,
       description: form.description.trim() || null, image_url: form.image_url.trim() || null
     };
     const table = supabase.from('menu_items');
@@ -94,6 +98,7 @@ function MenuAdmin({ restaurantId }) {
 
   return (
     <>
+      <Categories restaurantId={restaurantId} categories={categories} />
       <Card>
         <Title>{form.id ? t('item बदलें', 'Edit item') : t('नया item', 'New item')}</Title>
         <Input placeholder={t('नाम', 'Name')} {...field('name')} />
@@ -101,6 +106,11 @@ function MenuAdmin({ restaurantId }) {
         <Input placeholder={t('कीमत ₹', 'Price ₹')} keyboardType="decimal-pad" {...field('price')} />
         {!!form.image_url && <Image source={{ uri: form.image_url }} style={{ width: '100%', height: 160, borderRadius: 10, marginTop: 8 }} />}
         <Button light title={t('Phone से फ़ोटो चुनें', 'Choose photo from phone')} disabled={busy} onPress={pickPhoto} />
+        {!!categories.data?.length && <Body>{t('Category चुनें', 'Choose category')}</Body>}
+        {categories.data?.map(x => (
+          <Button key={x.id} light={form.category_id !== x.id} title={x.name}
+            onPress={() => setForm(f => ({ ...f, category_id: f.category_id === x.id ? null : x.id }))} />
+        ))}
         <Button title={t('सेव करें', 'Save')} disabled={busy || !valid} onPress={save} />
         {form.id && <Button light title={t('रद्द', 'Cancel')} onPress={() => setForm(blank)} />}
       </Card>
@@ -111,7 +121,7 @@ function MenuAdmin({ restaurantId }) {
           <Body>{item.is_available ? t('उपलब्ध', 'Available') : t('उपलब्ध नहीं', 'Unavailable')}</Body>
           <Button title={t('बदलें', 'Edit')} onPress={() => setForm({
             id: item.id, name: item.name, description: item.description || '',
-            price: String(item.price), image_url: item.image_url || ''
+            price: String(item.price), image_url: item.image_url || '', category_id: item.category_id
           })} />
           <Button light title={item.is_available ? t('बंद करें', 'Mark unavailable') : t('चालू करें', 'Mark available')}
             onPress={() => finish(supabase.from('menu_items').update({ is_available: !item.is_available }).eq('id', item.id))} />
@@ -119,6 +129,53 @@ function MenuAdmin({ restaurantId }) {
         </Card>
       ))}
     </>
+  );
+}
+
+function Categories({ restaurantId, categories }) {
+  const { t } = useLang();
+  const [name, setName] = useState('');
+  async function run(request) {
+    const { error } = await request;
+    if (error) return showError(error);
+    setName('');
+    categories.reload();
+  }
+  return (
+    <Card>
+      <Title>Categories</Title>
+      {categories.data?.map(x => (
+        <Button key={x.id} light title={`${x.name}  ✕`}
+          onPress={() => confirm(t, t(`"${x.name}" हटाएँ?`, `Delete "${x.name}"?`),
+            () => run(supabase.from('categories').delete().eq('id', x.id)))} />
+      ))}
+      <Input placeholder={t('नई category, जैसे नाश्ता', 'New category, e.g. Snacks')} value={name} onChangeText={setName} />
+      <Button title={t('Category जोड़ें', 'Add category')} disabled={!name.trim()}
+        onPress={() => run(supabase.from('categories').insert({
+          restaurant_id: restaurantId, name: name.trim(), sort_order: categories.data?.length || 0
+        }))} />
+    </Card>
+  );
+}
+
+function NewRestaurant({ saved }) {
+  const { t } = useLang();
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  async function add() {
+    const { error } = await supabase.from('restaurants').insert({ name: name.trim(), address: address.trim(), city: 'Navsari' });
+    if (error) return showError(error);
+    setName('');
+    setAddress('');
+    saved();
+  }
+  return (
+    <Card>
+      <Title>{t('नया रेस्टोरेंट जोड़ें', 'Add another restaurant')}</Title>
+      <Input placeholder={t('नाम', 'Name')} value={name} onChangeText={setName} />
+      <Input placeholder={t('पता', 'Address')} value={address} onChangeText={setAddress} />
+      <Button title={t('जोड़ें', 'Add')} disabled={!name.trim() || !address.trim()} onPress={add} />
+    </Card>
   );
 }
 

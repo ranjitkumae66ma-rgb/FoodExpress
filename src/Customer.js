@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Image, Linking, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard from './OrderCard';
-import { Body, Button, Card, Input, Note, Status, Tabs, Title, money, showError, useLoad } from './ui';
+import { Body, Button, Card, Input, Note, Status, Tabs, Title, money, confirm, showError, useBack, useLoad } from './ui';
 
 const PAY_LINK = 'https://razorpay.me/@ranjitdbhagat';
 
@@ -12,6 +13,9 @@ export default function Customer({ profile }) {
   const [tab, setTab] = useState('food');
   const [restaurant, setRestaurant] = useState(null);
   const [cart, setCart] = useState({});
+
+  useBack(tab === 'food' && !!restaurant, useCallback(() => setRestaurant(null), []));
+  useBack(tab !== 'food', useCallback(() => setTab('food'), []));
 
   const open = r => {
     if (restaurant?.id !== r.id) setCart({});
@@ -65,11 +69,17 @@ function Menu({ restaurant, cart, add, back }) {
   const { t } = useLang();
   const q = useLoad(() => supabase.from('menu_items').select('*')
     .eq('restaurant_id', restaurant.id).eq('is_available', true).order('name'), [restaurant.id]);
+  const categories = useLoad(() => supabase.from('categories').select('*')
+    .eq('restaurant_id', restaurant.id).order('sort_order'), [restaurant.id]);
+  const [category, setCategory] = useState('all');
+  const items = q.data?.filter(i => category === 'all' || i.category_id === category);
   return (
     <>
       <TouchableOpacity onPress={back}><Note>{'‹ ' + restaurant.name}</Note></TouchableOpacity>
       <Status {...q} empty={t('मेनू अभी खाली है', 'The menu is empty')} />
-      {q.data?.map(item => (
+      {!!categories.data?.length && <Tabs value={category} onChange={setCategory}
+        items={[['all', t('सभी', 'All')], ...categories.data.map(x => [x.id, x.name])]} />}
+      {items?.map(item => (
         <Card key={item.id}>
           <Image source={item.image_url ? { uri: item.image_url } : require('../assets/dish.png')}
             style={{ width: '100%', height: 160, borderRadius: 10, marginBottom: 8 }} />
@@ -90,6 +100,9 @@ function Cart({ restaurant, cart, add, done }) {
   const [busy, setBusy] = useState(false);
   const [payment, setPayment] = useState('cash');
   const lines = Object.values(cart);
+  useEffect(() => {
+    AsyncStorage.getItem('address').then(v => v && setAddress(a => a || v)).catch(() => {});
+  }, []);
   const total = lines.reduce((n, l) => n + l.quantity * Number(l.item.price), 0);
   if (!lines.length) return <Note>{t('कार्ट खाली है', 'Your cart is empty')}</Note>;
 
@@ -103,6 +116,7 @@ function Cart({ restaurant, cart, add, done }) {
     });
     setBusy(false);
     if (error) return showError(error);
+    AsyncStorage.setItem('address', address.trim()).catch(() => {});
     Alert.alert('ZESTO', t('ऑर्डर भेज दिया गया', 'Order placed'));
     done();
   }
@@ -149,10 +163,11 @@ function Orders({ userId }) {
             </>
           )}
           {order.status === 'pending' && (
-            <Button light title={t('ऑर्डर रद्द करें', 'Cancel order')} onPress={async () => {
-              const { error } = await supabase.rpc('cancel_my_order', { p_order: order.id });
-              if (error) showError(error); else q.reload();
-            }} />
+            <Button light title={t('ऑर्डर रद्द करें', 'Cancel order')}
+              onPress={() => confirm(t, t('यह order रद्द करें?', 'Cancel this order?'), async () => {
+                const { error } = await supabase.rpc('cancel_my_order', { p_order: order.id });
+                if (error) showError(error); else q.reload();
+              })} />
           )}
         </OrderCard>
       ))}

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard from './OrderCard';
-import { Body, Button, Input, Status, money, showError, useLoad } from './ui';
+import { Body, Button, Input, Status, money, confirm, showError, useLoad, useNewAlert } from './ui';
 
 const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
 const actionText = (t, s) => ({
@@ -19,6 +19,8 @@ export default function KitchenOrders({ isOwner, restaurantId }) {
     if (!isOwner) query = query.eq('restaurant_id', restaurantId);
     return query;
   }, [isOwner, restaurantId], 15000);
+
+  useNewAlert(q.data?.filter(o => o.status === 'pending').map(o => o.id));
 
   async function call(name, args) {
     const { error } = await supabase.rpc(name, args);
@@ -37,7 +39,8 @@ export default function KitchenOrders({ isOwner, restaurantId }) {
               <Button title={actionText(t, NEXT[order.status])}
                 onPress={() => call('set_order_status', { p_order: order.id, p_status: NEXT[order.status] })} />
               <Button light title={t('रद्द करें', 'Cancel')}
-                onPress={() => call('set_order_status', { p_order: order.id, p_status: 'cancelled' })} />
+                onPress={() => confirm(t, t('यह order रद्द करें?', 'Cancel this order?'),
+                  () => call('set_order_status', { p_order: order.id, p_status: 'cancelled' }))} />
             </>
           )}
           {isOwner && order.delivery_otp_attempts >= 5 && order.status === 'out_for_delivery' && (

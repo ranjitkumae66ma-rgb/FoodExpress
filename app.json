@@ -16,7 +16,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#681C28"
-      }
+      },
+      "permissions": [
+        "VIBRATE"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.foodexpress.app"

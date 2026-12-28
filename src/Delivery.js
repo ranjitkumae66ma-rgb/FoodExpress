@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard, { statusText } from './OrderCard';
-import { Body, Button, Card, Input, Status, Tabs, Title, money, showError, useLoad } from './ui';
+import { Body, Button, Card, Input, Status, Tabs, Title, money, showError, useBack, useLoad, useNewAlert } from './ui';
 
 export default function Delivery({ profile }) {
   const { t } = useLang();
   const [tab, setTab] = useState('new');
+  useBack(tab !== 'new', useCallback(() => setTab('new'), []));
   return (
     <View>
       <Tabs value={tab} onChange={setTab} items={[
@@ -27,6 +28,7 @@ export default function Delivery({ profile }) {
 function Available({ accepted }) {
   const { t } = useLang();
   const q = useLoad(() => supabase.rpc('available_orders'), [], 15000);
+  useNewAlert(q.data?.map(o => o.order_id));
   async function accept(id) {
     const { error } = await supabase.rpc('accept_delivery', { p_order: id });
     if (error) { showError(error); q.reload(); } else accepted();

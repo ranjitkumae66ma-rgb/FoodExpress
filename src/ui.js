@@ -1,12 +1,50 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Vibration } from 'react-native';
+import { Alert, BackHandler, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useLang } from './i18n';
 
 export const C = { maroon: '#681C28', gold: '#F2C66D', cream: '#FFF8EC', ink: '#2B1B17', muted: '#775B50' };
 export const money = n => '₹' + Number(n || 0).toFixed(2);
 
+const HINDI = {
+  'Too many pending orders': 'आपके 3 order पहले से इंतज़ार में हैं',
+  'Restaurant not available': 'रेस्टोरेंट अभी बंद है',
+  'Some items are not available': 'कुछ item अब उपलब्ध नहीं हैं',
+  'Order cannot be cancelled': 'यह order अब रद्द नहीं हो सकता',
+  'Order already taken': 'यह order किसी और ने ले लिया',
+  'Order not available': 'यह order अब उपलब्ध नहीं है',
+  'Finish your current deliveries first': 'पहले अपनी चालू delivery पूरी करें',
+  'Too many attempts, contact owner': 'OTP कई बार गलत हुआ, मालिक से बात करें',
+  'User must log in once first': 'पहले वह व्यक्ति app में एक बार login करे',
+  'Network request failed': 'Internet जाँचें'
+};
+
 export function showError(error) {
-  Alert.alert('ZESTO', error?.message || String(error));
+  const text = error?.message || String(error);
+  Alert.alert('ZESTO', HINDI[text] ? `${HINDI[text]}\n${text}` : text);
+}
+
+export function confirm(t, message, action) {
+  Alert.alert('ZESTO', message, [{ text: t('नहीं', 'No') }, { text: t('हाँ', 'Yes'), onPress: action }]);
+}
+
+// Android back button: go one step back inside the app instead of closing it.
+export function useBack(active, goBack) {
+  useEffect(() => {
+    if (!active) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { goBack(); return true; });
+    return () => sub.remove();
+  }, [active, goBack]);
+}
+
+// Vibrates when a new id appears in a refreshed list (app must be open).
+export function useNewAlert(ids) {
+  const seen = useRef(null);
+  useEffect(() => {
+    if (!ids) return;
+    if (seen.current && ids.some(id => !seen.current.has(id))) Vibration.vibrate(800);
+    seen.current = new Set(ids);
+  }, [ids && ids.join()]);
 }
 
 export function Button({ title, onPress, light, disabled }) {
