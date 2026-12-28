@@ -13,7 +13,7 @@ workflows:
         script: npm install
 
       - name: Generate Android project
-        script: npx expo prebuild --platform android --non-interactive
+        script: npx expo prebuild --platform android
 
       - name: Build Android APK
         script: |
