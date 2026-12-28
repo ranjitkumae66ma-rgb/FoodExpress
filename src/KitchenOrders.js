@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard from './OrderCard';
-import { Body, Button, Status, showError, useLoad } from './ui';
+import { Body, Button, Input, Status, money, showError, useLoad } from './ui';
 
 const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
 const actionText = (t, s) => ({
@@ -15,7 +15,7 @@ const actionText = (t, s) => ({
 export default function KitchenOrders({ isOwner, restaurantId }) {
   const { t } = useLang();
   const q = useLoad(() => {
-    let query = supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(50);
+    let query = supabase.from('orders').select('*, order_items(*), delivery_assignments(commission)').order('created_at', { ascending: false }).limit(50);
     if (!isOwner) query = query.eq('restaurant_id', restaurantId);
     return query;
   }, [isOwner, restaurantId], 15000);
@@ -44,8 +44,32 @@ export default function KitchenOrders({ isOwner, restaurantId }) {
             <Button light title={t('OTP प्रयास रीसेट करें', 'Reset OTP attempts')}
               onPress={() => call('reset_otp_attempts', { p_order: order.id })} />
           )}
+          {isOwner && order.status !== 'cancelled' && (
+            <Commission orderId={order.id} assignment={[order.delivery_assignments].flat()[0]} saved={q.reload} />
+          )}
         </OrderCard>
       ))}
+    </>
+  );
+}
+
+function Commission({ orderId, assignment, saved }) {
+  const { t } = useLang();
+  const [amount, setAmount] = useState('');
+  if (!assignment) return null;
+  const value = Number(amount);
+  const valid = amount.trim() && Number.isFinite(value) && value >= 0 && value <= 10000;
+  async function save() {
+    const { error } = await supabase.rpc('set_delivery_commission', { p_order: orderId, p_amount: value });
+    if (error) return showError(error);
+    setAmount('');
+    saved();
+  }
+  return (
+    <>
+      <Body>{t('डिलीवरी कमाई', 'Delivery earning')}: {money(assignment.commission)}</Body>
+      <Input placeholder={t('नई कमाई ₹', 'New earning ₹')} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+      <Button light title={t('कमाई सेव करें', 'Save earning')} disabled={!valid} onPress={save} />
     </>
   );
 }

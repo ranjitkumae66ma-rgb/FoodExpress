@@ -86,6 +86,7 @@ function Cart({ restaurant, cart, add, done }) {
   const { t } = useLang();
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
+  const [payment, setPayment] = useState('cash');
   const lines = Object.values(cart);
   const total = lines.reduce((n, l) => n + l.quantity * Number(l.item.price), 0);
   if (!lines.length) return <Note>{t('कार्ट खाली है', 'Your cart is empty')}</Note>;
@@ -96,7 +97,7 @@ function Cart({ restaurant, cart, add, done }) {
       p_restaurant: restaurant.id,
       p_items: lines.map(l => ({ menu_item_id: l.item.id, quantity: l.quantity })),
       p_address: address,
-      p_payment_method: 'cash'
+      p_payment_method: payment
     });
     setBusy(false);
     if (error) return showError(error);
@@ -117,7 +118,10 @@ function Cart({ restaurant, cart, add, done }) {
         </View>
       ))}
       <Input placeholder={t('नवसारी का पूरा डिलीवरी पता', 'Full delivery address in Navsari')} multiline value={address} onChangeText={setAddress} />
-      <Body>{t('कुल', 'Total')}: {money(total)} · {t('कैश ऑन डिलीवरी', 'Cash on delivery')}</Body>
+      <Body>{t('कुल', 'Total')}: {money(total)}</Body>
+      {[['cash', t('कैश ऑन डिलीवरी', 'Cash on delivery')], ['upi', t('डिलीवरी पर UPI', 'UPI on delivery')]].map(([id, label]) => (
+        <Button key={id} light={payment !== id} title={label} onPress={() => setPayment(id)} />
+      ))}
       <Button title={t('ऑर्डर करें', 'Place order')} disabled={busy || !address.trim()} onPress={place} />
     </Card>
   );

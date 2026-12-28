@@ -31,6 +31,7 @@ export default function Owner({ profile }) {
           {restaurant && tab === 'menu' && <MenuAdmin key={restaurant.id} restaurantId={restaurant.id} />}
           {restaurant && tab === 'shop' && <Shop key={restaurant.id} restaurant={restaurant} saved={q.reload} />}
           {restaurant && tab === 'team' && <Team key={restaurant.id} restaurantId={restaurant.id} />}
+          {tab === 'team' && <PartnerBanks />}
         </>
       )}
     </View>
@@ -161,6 +162,23 @@ function Team({ restaurantId }) {
       {[['staff', t('Staff बनाएँ', 'Make staff')], ['delivery', t('Delivery Partner बनाएँ', 'Make delivery partner')], ['customer', t('Customer बनाएँ', 'Make customer')]]
         .map(([role, label]) => <Button key={role} title={label} disabled={phone.length !== 10} onPress={() => setRole(role)} />)}
     </Card>
+  );
+}
+
+function PartnerBanks() {
+  const { t } = useLang();
+  const q = useLoad(() => supabase.from('delivery_bank_details').select('*, profiles(full_name, phone)'));
+  return (
+    <>
+      <Status {...q} empty={t('किसी partner ने बैंक details नहीं डाली', 'No partner bank details yet')} />
+      {q.data?.map(b => (
+        <Card key={b.partner_id}>
+          <Title>{b.profiles?.full_name || b.profiles?.phone}</Title>
+          <Body>{b.account_holder}</Body>
+          <Body>{b.account_number} · {b.ifsc}</Body>
+        </Card>
+      ))}
+    </>
   );
 }
 

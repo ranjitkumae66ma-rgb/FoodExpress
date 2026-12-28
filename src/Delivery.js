@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { supabase } from '../supabase';
 import { useLang } from './i18n';
 import OrderCard, { statusText } from './OrderCard';
@@ -13,11 +13,13 @@ export default function Delivery({ profile }) {
       <Tabs value={tab} onChange={setTab} items={[
         ['new', t('नए ऑर्डर', 'Available')],
         ['mine', t('मेरी डिलीवरी', 'My deliveries')],
-        ['earn', t('कमाई', 'Earnings')]
+        ['earn', t('कमाई', 'Earnings')],
+        ['bank', t('बैंक', 'Bank')]
       ]} />
       {tab === 'new' && <Available accepted={() => setTab('mine')} />}
       {tab === 'mine' && <Mine userId={profile.id} />}
       {tab === 'earn' && <Earnings userId={profile.id} />}
+      {tab === 'bank' && <Bank userId={profile.id} />}
     </View>
   );
 }
@@ -85,6 +87,9 @@ function Job({ order, reload }) {
       {order.status === 'ready' && <Button title={t('ऑर्डर उठा लिया', 'Picked up')} onPress={pickUp} />}
       {order.status === 'out_for_delivery' && (
         <>
+          {order.payment_method === 'upi' && order.payment_status !== 'paid' && (
+            <Title>{t('OTP से पहले UPI से पैसे मिलने की जाँच करें', 'Confirm UPI money received before OTP')}: {money(order.total_amount)}</Title>
+          )}
           <Input placeholder={t('ग्राहक का 4 अंकों का OTP', "Customer's 4-digit OTP")} keyboardType="number-pad" maxLength={4} value={otp} onChangeText={setOtp} />
           <Button title={t('डिलीवरी पूरी करें', 'Complete delivery')} disabled={otp.length !== 4} onPress={complete} />
         </>
@@ -108,5 +113,35 @@ function Earnings({ userId }) {
         </Card>
       ))}
     </>
+  );
+}
+
+function Bank({ userId }) {
+  const q = useLoad(() => supabase.from('delivery_bank_details').select('*').eq('partner_id', userId), [userId]);
+  if (!q.data) return <Status {...q} />;
+  return <BankForm userId={userId} saved={q.data[0]} />;
+}
+
+function BankForm({ userId, saved }) {
+  const { t } = useLang();
+  const [holder, setHolder] = useState(saved?.account_holder || '');
+  const [account, setAccount] = useState(saved?.account_number || '');
+  const [ifsc, setIfsc] = useState(saved?.ifsc || '');
+  const valid = holder.trim() && /^\d{9,18}$/.test(account) && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+  async function save() {
+    const { error } = await supabase.from('delivery_bank_details')
+      .upsert({ partner_id: userId, account_holder: holder.trim(), account_number: account, ifsc });
+    if (error) return showError(error);
+    Alert.alert('ZESTO', t('सेव हो गया', 'Saved'));
+  }
+  return (
+    <Card>
+      <Title>{t('बैंक details', 'Bank details')}</Title>
+      <Input placeholder={t('खाताधारक का नाम', 'Account holder name')} value={holder} onChangeText={setHolder} />
+      <Input placeholder={t('खाता नंबर', 'Account number')} keyboardType="number-pad" maxLength={18}
+        value={account} onChangeText={v => setAccount(v.replace(/\D/g, ''))} />
+      <Input placeholder="IFSC" autoCapitalize="characters" maxLength={11} value={ifsc} onChangeText={v => setIfsc(v.toUpperCase())} />
+      <Button title={t('सेव करें', 'Save')} disabled={!valid} onPress={save} />
+    </Card>
   );
 }
