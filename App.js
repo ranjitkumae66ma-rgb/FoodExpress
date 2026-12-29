@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  StyleSheet, ScrollView, SafeAreaView
+  StyleSheet, ScrollView, SafeAreaView, Image
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { supabase } from './supabase';
 
 const roles = [
   { id: 'customer', title: 'Customer', hindi: 'ग्राहक', icon: '🛍️' },
@@ -17,6 +18,45 @@ export default function App() {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [session, setSession] = useState(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const submit = async () => {
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      setMessage('सही 10 अंकों का मोबाइल नंबर डालें।');
+      return;
+    }
+    if (otpSent && otp.length !== 6) {
+      setMessage('6 अंकों का OTP डालें।');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      const number = '+91' + phone;
+      const { error } = otpSent
+        ? await supabase.auth.verifyOtp({ phone: number, token: otp, type: 'sms' })
+        : await supabase.auth.signInWithOtp({ phone: number });
+      if (error) setMessage('लॉगिन नहीं हो पाया: ' + error.message);
+      else if (!otpSent) setOtpSent(true);
+    } catch (e) {
+      setMessage('इंटरनेट कनेक्शन जाँचें: ' + e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    setRole(null); setOtpSent(false); setOtp(''); setMessage('');
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -27,7 +67,9 @@ export default function App() {
           <Text style={styles.tagline}>खाना पसंद का, डिलीवरी फटाफट!</Text>
         </View>
 
-        {!role ? (
+        {session ? (
+          <Menu onLogout={logout} />
+        ) : !role ? (
           <>
             <Text style={styles.heading}>Welcome to ZESTO</Text>
             <Text style={styles.sub}>अपना विकल्प चुनें</Text>
@@ -49,7 +91,7 @@ export default function App() {
         ) : (
           <View style={styles.login}>
             <TouchableOpacity onPress={() => {
-              setRole(null); setOtpSent(false); setOtp('');
+              setRole(null); setOtpSent(false); setOtp(''); setMessage('');
             }}>
               <Text style={styles.back}>‹ वापस जाएँ</Text>
             </TouchableOpacity>
@@ -67,7 +109,7 @@ export default function App() {
               keyboardType="phone-pad"
               maxLength={10}
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={value => { setPhone(value); setOtpSent(false); setOtp(''); }}
             />
 
             {otpSent && (
@@ -87,19 +129,15 @@ export default function App() {
 
             <TouchableOpacity
               style={styles.button}
-              onPress={() => {
-                if (phone.length !== 10) return;
-                setOtpSent(true);
-              }}
+              disabled={busy}
+              onPress={submit}
             >
               <Text style={styles.buttonText}>
-                {otpSent ? 'OTP सत्यापित करें' : 'आगे बढ़ें'}
+                {busy ? 'रुकिए…' : otpSent ? 'OTP सत्यापित करें' : 'OTP भेजें'}
               </Text>
             </TouchableOpacity>
 
-            <Text style={styles.note}>
-              यह शुरुआती स्क्रीन है। वास्तविक OTP सत्यापन अभी जोड़ा नहीं गया है।
-            </Text>
+            {!!message && <Text style={styles.note}>{message}</Text>}
           </View>
         )}
       </ScrollView>
@@ -107,7 +145,63 @@ export default function App() {
   );
 }
 
+function imageUri(value) {
+  if (!value) return null;
+  if (value.startsWith('http')) return value;
+  return supabase.storage.from('menu-images').getPublicUrl(value).data.publicUrl;
+}
+
+function Menu({ onLogout }) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    setItems(null);
+    setError('');
+    const result = await supabase
+      .from('menu_items')
+      .select('id, name, description, price, image_url')
+      .eq('is_available', true)
+      .order('name');
+    if (result.error) setError(result.error.message);
+    setItems(result.data || []);
+  };
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <View>
+      <Text style={styles.heading}>मेन्यू</Text>
+      {items === null && <Text style={styles.sub}>लोड हो रहा है…</Text>}
+      {!!error && <Text style={styles.sub}>मेन्यू नहीं खुला: {error}</Text>}
+      {items?.length === 0 && !error && (
+        <Text style={styles.sub}>अभी मेन्यू में कोई आइटम नहीं है।</Text>
+      )}
+      {items?.map(item => (
+        <View key={item.id} style={styles.card}>
+          {!!item.image_url && (
+            <Image source={{ uri: imageUri(item.image_url) }} style={styles.photo} />
+          )}
+          <Text style={styles.roleTitle}>{item.name}</Text>
+          {!!item.description && <Text style={styles.roleHindi}>{item.description}</Text>}
+          <Text style={styles.price}>₹{item.price}</Text>
+        </View>
+      ))}
+      <TouchableOpacity style={styles.link} onPress={load}>
+        <Text style={styles.sub}>दोबारा लोड करें</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.link} onPress={onLogout}>
+        <Text style={styles.sub}>लॉगआउट</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  card: { backgroundColor: '#FFF8EC', borderRadius: 14, padding: 14, marginBottom: 13 },
+  photo: { width: '100%', height: 170, borderRadius: 10, marginBottom: 10 },
+  price: { color: '#681C28', fontWeight: 'bold', fontSize: 18, marginTop: 8 },
+  link: { alignItems: 'center', paddingTop: 10 },
   safe: { flex: 1, backgroundColor: '#681C28' },
   container: { flexGrow: 1, padding: 22, justifyContent: 'center' },
   header: { alignItems: 'center', marginBottom: 35 },
