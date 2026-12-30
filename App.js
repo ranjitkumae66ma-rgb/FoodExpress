@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView
+  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -213,12 +213,13 @@ function Shop({ onOrdered, active }) {
   );
 }
 
-function Orders({ userId, manage }) {
+function Orders({ userId, manage, owner }) {
   const [orders, setOrders] = useState(null);
+  const [pay, setPay] = useState({});
 
   const load = useCallback(async () => {
     let query = supabase.from('orders')
-      .select('id, status, total_amount, payment_method, delivery_address, created_at, order_items(id, item_name, quantity)')
+      .select('id, status, total_amount, payment_method, delivery_address, created_at, order_items(id, item_name, quantity), delivery_assignments(commission)')
       .order('created_at', { ascending: false })
       .limit(50);
     if (!manage) query = query.eq('customer_id', userId);
@@ -250,6 +251,16 @@ function Orders({ userId, manage }) {
           {o.order_items.map(i => <Text key={i.id} style={styles.muted}>{i.item_name} × {i.quantity}</Text>)}
           <Text style={styles.muted}>{o.delivery_address}</Text>
           <Text style={styles.muted}>{o.payment_method.toUpperCase()} · {new Date(o.created_at).toLocaleString('en-IN')}</Text>
+          {owner && [].concat(o.delivery_assignments || []).map((a, n) => (
+            <View key={n}>
+              <Text style={styles.muted}>डिलीवरी बॉय की कमाई: ₹{a.commission || 0}</Text>
+              <Field placeholder="नई कमाई (₹)" keyboardType="decimal-pad" value={pay[o.id] || ''}
+                onChangeText={v => setPay(old => ({ ...old, [o.id]: v }))} />
+              <Button light title="कमाई सेव करें" onPress={() => {
+                if (pay[o.id]) run('set_delivery_commission', { p_order: o.id, p_amount: Number(pay[o.id]) });
+              }} />
+            </View>
+          ))}
           {!!o.code && <Text style={styles.price}>डिलीवरी OTP: {o.code}</Text>}
           {manage && NEXT[o.status] && (
             <Button title={STATUS[NEXT[o.status]] + ' करें'}
@@ -357,9 +368,181 @@ function Admin() {
   );
 }
 
+const PANELS = [
+  { id: 'customer', title: 'Customer', hindi: 'ग्राहक', icon: '🛍️' },
+  { id: 'owner', title: 'Owner / Admin', hindi: 'मालिक', icon: '🏪' },
+  { id: 'staff', title: 'Staff', hindi: 'स्टाफ', icon: '👨‍🍳' },
+  { id: 'delivery', title: 'Delivery Partner', hindi: 'डिलीवरी पार्टनर', icon: '🛵' }
+];
+
+function Tabs({ tabs, tab, setTab }) {
+  return (
+    <View style={styles.row}>
+      {tabs.map(([id, label]) => (
+        <Button key={id} light={tab !== id} title={label} onPress={() => setTab(id)} />
+      ))}
+    </View>
+  );
+}
+
+function CustomerPanel({ userId }) {
+  const [tab, setTab] = useState('menu');
+  return (
+    <View>
+      <Tabs tabs={[['menu', 'मेन्यू'], ['orders', 'मेरे ऑर्डर']]} tab={tab} setTab={setTab} />
+      <View style={tab === 'menu' ? { marginTop: 12 } : { display: 'none' }}>
+        <Shop active={tab === 'menu'} onOrdered={() => setTab('orders')} />
+      </View>
+      {tab === 'orders' && <Orders userId={userId} />}
+    </View>
+  );
+}
+
+function Team() {
+  const [phone, setPhone] = useState('');
+  const [restaurants, setRestaurants] = useState([]);
+
+  useEffect(() => {
+    supabase.from('restaurants').select('id').order('created_at')
+      .then(({ data }) => setRestaurants(data || []));
+  }, []);
+
+  const setRole = async role => {
+    if (!/^[6-9]\d{9}$/.test(phone)) return Alert.alert('सही 10 अंकों का नंबर डालें');
+    const { error } = await supabase.rpc('set_user_role', {
+      p_phone: phone, p_role: role,
+      p_restaurant: role === 'staff' ? restaurants[0]?.id : null
+    });
+    Alert.alert(error ? 'नहीं हो पाया' : 'रोल बदल गया', error?.message);
+  };
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>स्टाफ / डिलीवरी बॉय जोड़ें</Text>
+      <Text style={styles.muted}>वह व्यक्ति पहले एक बार ऐप में लॉगिन करे।</Text>
+      <Field placeholder="उसका मोबाइल नंबर" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={setPhone} />
+      <Button title="स्टाफ बनाएँ" onPress={() => setRole('staff')} />
+      <Button title="डिलीवरी बॉय बनाएँ" onPress={() => setRole('delivery')} />
+      <Button light title="वापस ग्राहक बनाएँ" onPress={() => setRole('customer')} />
+    </View>
+  );
+}
+
+function OwnerPanel({ userId }) {
+  const [tab, setTab] = useState('menu');
+  return (
+    <View>
+      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
+      <View style={{ marginTop: 12 }}>
+        {tab === 'menu' && <Admin />}
+        {tab === 'orders' && <Orders userId={userId} manage owner />}
+        {tab === 'team' && <Team />}
+      </View>
+    </View>
+  );
+}
+
+function DeliveryPanel({ userId, canDeliver }) {
+  const [open, setOpen] = useState([]);
+  const [mine, setMine] = useState([]);
+  const [codes, setCodes] = useState({});
+  const [bank, setBank] = useState({ account_holder: '', account_number: '', ifsc: '' });
+
+  const load = useCallback(async () => {
+    if (!canDeliver) return;
+    const available = await supabase.rpc('available_orders');
+    const assigned = await supabase.from('delivery_assignments')
+      .select('order_id, commission, orders(status, total_amount, payment_method, delivery_address)')
+      .eq('delivery_partner_id', userId);
+    const error = available.error || assigned.error;
+    if (error) Alert.alert('ऑर्डर नहीं खुले', error.message);
+    const list = assigned.data || [];
+    await Promise.all(list.filter(a => !['delivered', 'cancelled'].includes(a.orders.status)).map(async a => {
+      a.contact = (await supabase.rpc('order_contact', { p_order: a.order_id })).data?.[0];
+    }));
+    setOpen(available.data || []);
+    setMine(list);
+  }, [userId, canDeliver]);
+
+  useEffect(() => {
+    load();
+    if (canDeliver) {
+      supabase.from('delivery_bank_details').select('account_holder, account_number, ifsc')
+        .eq('partner_id', userId).maybeSingle()
+        .then(({ data }) => data && setBank(data));
+    }
+  }, [load, userId, canDeliver]);
+
+  if (!canDeliver) {
+    return (
+      <Text style={styles.info}>
+        डिलीवरी का काम सिर्फ़ डिलीवरी बॉय वाले नंबर से होता है।{'\n'}
+        Owner पैनल → टीम में जाकर डिलीवरी बॉय जोड़ें।
+      </Text>
+    );
+  }
+
+  const run = async (name, args) => {
+    const { data, error } = await supabase.rpc(name, args);
+    if (error) Alert.alert('नहीं हो पाया', error.message);
+    else if (data === false) Alert.alert('OTP गलत है');
+    load();
+  };
+
+  const saveBank = async () => {
+    const { error } = await supabase.from('delivery_bank_details')
+      .upsert({ partner_id: userId, ...bank, ifsc: bank.ifsc.toUpperCase() });
+    Alert.alert(error ? 'सेव नहीं हुआ' : 'सेव हो गया', error?.message);
+  };
+
+  const active = mine.filter(a => !['delivered', 'cancelled'].includes(a.orders.status));
+  const earned = mine.filter(a => a.orders.status === 'delivered')
+    .reduce((sum, a) => sum + Number(a.commission || 0), 0);
+
+  return (
+    <View>
+      <Text style={styles.info}>कुल कमाई: ₹{earned}</Text>
+      {active.map(a => (
+        <View key={a.order_id} style={styles.card}>
+          <Text style={styles.title}>{STATUS[a.orders.status]} · ₹{a.orders.total_amount}</Text>
+          <Text style={styles.muted}>{a.orders.delivery_address}</Text>
+          <Text style={styles.muted}>{a.contact?.full_name} {a.contact?.phone}</Text>
+          <Text style={styles.muted}>{a.orders.payment_method.toUpperCase()}</Text>
+          {a.orders.status === 'ready' && (
+            <Button title="ऑर्डर उठा लिया" onPress={() => run('pick_up_order', { p_order: a.order_id })} />
+          )}
+          {a.orders.status === 'out_for_delivery' && (
+            <>
+              <Field placeholder="ग्राहक का 4 अंकों का OTP" keyboardType="number-pad" maxLength={4}
+                value={codes[a.order_id] || ''} onChangeText={v => setCodes(old => ({ ...old, [a.order_id]: v }))} />
+              <Button title="डिलीवरी पूरी करें"
+                onPress={() => run('complete_delivery', { p_order: a.order_id, p_otp: codes[a.order_id] || '' })} />
+            </>
+          )}
+        </View>
+      ))}
+      <Text style={styles.info}>{open.length ? 'नए ऑर्डर' : 'अभी कोई नया ऑर्डर नहीं है।'}</Text>
+      {open.map(o => (
+        <View key={o.order_id} style={styles.card}>
+          <Text style={styles.title}>{o.restaurant_name} · ₹{o.total_amount}</Text>
+          <Button title="स्वीकार करें" onPress={() => run('accept_delivery', { p_order: o.order_id })} />
+        </View>
+      ))}
+      <Button light title="दोबारा लोड करें" onPress={load} />
+      <View style={styles.card}>
+        <Text style={styles.title}>बैंक जानकारी</Text>
+        <Field placeholder="खाताधारक का नाम" value={bank.account_holder} onChangeText={v => setBank({ ...bank, account_holder: v })} />
+        <Field placeholder="खाता नंबर" keyboardType="number-pad" value={bank.account_number} onChangeText={v => setBank({ ...bank, account_number: v })} />
+        <Field placeholder="IFSC" autoCapitalize="characters" value={bank.ifsc} onChangeText={v => setBank({ ...bank, ifsc: v })} />
+        <Button title="सेव करें" onPress={saveBank} />
+      </View>
+    </View>
+  );
+}
+
 function Home({ userId }) {
   const [role, setRole] = useState(null);
-  const [tab, setTab] = useState('menu');
+  const [panel, setPanel] = useState(null);
 
   useEffect(() => {
     supabase.from('profiles').select('role').eq('id', userId).single()
@@ -369,28 +552,45 @@ function Home({ userId }) {
       });
   }, [userId]);
 
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!panel) return false;
+      setPanel(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [panel]);
+
   if (!role) return <Text style={styles.info}>लोड हो रहा है…</Text>;
 
-  const tabs = [['menu', 'मेन्यू'], ['orders', 'ऑर्डर']];
-  if (role === 'owner') tabs.push(['admin', 'एडमिन']);
-  const manage = role === 'owner' || role === 'staff';
+  // Owner को चारों पैनल; बाकी को अपना पैनल और ग्राहक पैनल
+  const allowed = PANELS.filter(p => role === 'owner' || p.id === role || p.id === 'customer');
+  const current = PANELS.find(p => p.id === panel);
 
   return (
     <View>
       <AnimatedLogo />
-      <View style={styles.row}>
-        {tabs.map(([id, label]) => (
-          <Button key={id} light={tab !== id} title={label} onPress={() => setTab(id)} />
-        ))}
-      </View>
-      {role === 'delivery' && <Text style={styles.info}>डिलीवरी पैनल अभी बन रहा है।</Text>}
-      <View style={tab === 'menu' ? null : { display: 'none' }}>
-        {tab === 'menu' && <Text style={styles.info}>मनपसंद चीज़ चुनें</Text>}
-        <Shop active={tab === 'menu'} onOrdered={() => setTab('orders')} />
-      </View>
-      {tab === 'orders' && <Orders userId={userId} manage={manage} />}
-      {tab === 'admin' && <Admin />}
-      <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+      {!current ? (
+        <>
+          <Text style={styles.info}>अपना पैनल चुनें</Text>
+          {allowed.map(p => (
+            <TouchableOpacity key={p.id} style={styles.card} onPress={() => setPanel(p.id)}>
+              <Text style={styles.title}>{p.icon}  {p.title}</Text>
+              <Text style={styles.muted}>{p.hindi}</Text>
+            </TouchableOpacity>
+          ))}
+          <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+        </>
+      ) : (
+        <>
+          <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />
+          <Text style={styles.info}>{current.icon} {current.title} पैनल</Text>
+          {panel === 'customer' && <CustomerPanel userId={userId} />}
+          {panel === 'owner' && <OwnerPanel userId={userId} />}
+          {panel === 'staff' && <Orders userId={userId} manage />}
+          {panel === 'delivery' && <DeliveryPanel userId={userId} canDeliver={role === 'delivery'} />}
+        </>
+      )}
     </View>
   );
 }
