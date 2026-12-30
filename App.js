@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
+import * as Location from 'expo-location';
 import { supabase } from './supabase';
 
 const STATUS = {
@@ -35,8 +36,8 @@ function OrderAlarm() {
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     const check = async () => {
-      const { data } = await supabase.from('orders').select('id').eq('status', 'pending');
-      if (data) setFresh(data.map(o => o.id).filter(id => !dismissed.current.has(id)));
+      const { data } = await supabase.from('orders').select('id, total_amount').eq('status', 'pending');
+      if (data) setFresh(data.filter(o => !dismissed.current.has(o.id)));
     };
     check();
     const timer = setInterval(check, 8000);
@@ -59,10 +60,26 @@ function OrderAlarm() {
   return (
     <View style={[styles.card, { borderColor: '#D00', borderWidth: 4 }]}>
       <Text style={styles.title}>🚨 {fresh.length} नया ऑर्डर आया है!</Text>
+      {fresh.map(o => <Text key={o.id} style={styles.price}>{orderNo(o.id)} · ₹{o.total_amount}</Text>)}
       <Button title="सायरन बंद करें" onPress={() => {
-        fresh.forEach(id => dismissed.current.add(id));
+        fresh.forEach(o => dismissed.current.add(o.id));
         setFresh([]);
       }} />
+    </View>
+  );
+}
+
+const orderNo = id => '#' + id.slice(0, 8).toUpperCase();
+
+// पते में जुड़ी नक्शे की लिंक को बटन बनाकर दिखाता है
+function Address({ value }) {
+  const [text, link] = (value || '').split('\n📍 ');
+  return (
+    <View>
+      <Text style={styles.muted}>{text}</Text>
+      {!!link && link.startsWith('https://maps.google.com/?q=') && (
+        <Button light title="📍 नक्शे पर लोकेशन खोलें" onPress={() => Linking.openURL(link)} />
+      )}
     </View>
   );
 }
@@ -191,6 +208,8 @@ function Shop({ onOrdered, active }) {
   const [cart, setCart] = useState({});
   const [address, setAddress] = useState('');
   const [payment, setPayment] = useState('cash');
+  const [spot, setSpot] = useState('');
+  const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { if (active) load(); }, [active, load]);
@@ -209,18 +228,33 @@ function Shop({ onOrdered, active }) {
     return next;
   });
 
+  const locate = async () => {
+    setLocating(true);
+    try {
+      const { granted } = await Location.requestForegroundPermissionsAsync();
+      if (!granted) return Alert.alert('लोकेशन की अनुमति दें');
+      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setSpot('https://maps.google.com/?q=' + coords.latitude.toFixed(6) + ',' + coords.longitude.toFixed(6));
+    } catch (e) {
+      Alert.alert('लोकेशन नहीं मिली', 'फ़ोन का GPS चालू करके दोबारा दबाएँ।');
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const order = async () => {
     if (!address.trim()) return Alert.alert('डिलीवरी का पता लिखें');
     setBusy(true);
     const { error } = await supabase.rpc('place_order', {
       p_restaurant: chosen[0].restaurant_id,
       p_items: chosen.map(i => ({ menu_item_id: i.id, quantity: cart[i.id] })),
-      p_address: address,
+      p_address: spot ? address.trim() + '\n📍 ' + spot : address,
       p_payment_method: payment
     });
     setBusy(false);
     if (error) return Alert.alert('ऑर्डर नहीं हुआ', error.message);
     setCart({});
+    setSpot('');
     if (payment === 'upi') payOnline(total);
     else Alert.alert('ऑर्डर हो गया', 'स्थिति "मेरे ऑर्डर" में देखें।');
     onOrdered();
@@ -256,6 +290,8 @@ function Shop({ onOrdered, active }) {
           ))}
           <Text style={styles.price}>कुल ₹{total}</Text>
           <Field placeholder="डिलीवरी का पूरा पता" multiline value={address} onChangeText={setAddress} />
+          <Button light disabled={locating} onPress={locate}
+            title={locating ? 'लोकेशन ढूँढ रहे हैं…' : spot ? '📍 लोकेशन जुड़ गई ✓' : '📍 मेरी लोकेशन जोड़ें'} />
           <View style={styles.row}>
             <Button light={payment !== 'cash'} title="Cash" onPress={() => setPayment('cash')} />
             <Button light={payment !== 'upi'} title="UPI (Online)" onPress={() => setPayment('upi')} />
@@ -286,6 +322,11 @@ function Orders({ userId, manage, owner }) {
         o.code = (await supabase.rpc('get_delivery_otp', { p_order: o.id })).data;
       }));
     }
+    if (manage) {
+      await Promise.all(list.filter(o => !['delivered', 'cancelled'].includes(o.status)).map(async o => {
+        o.contact = (await supabase.rpc('order_contact', { p_order: o.id })).data?.[0];
+      }));
+    }
     setOrders(list);
   }, [userId, manage]);
   useEffect(() => { load(); }, [load]);
@@ -302,9 +343,11 @@ function Orders({ userId, manage, owner }) {
       {orders?.length === 0 && <Text style={styles.info}>अभी कोई ऑर्डर नहीं है।</Text>}
       {orders?.map(o => (
         <View key={o.id} style={styles.card}>
-          <Text style={styles.title}>{STATUS[o.status] || o.status} · ₹{o.total_amount}</Text>
+          <Text style={styles.title}>ऑर्डर {orderNo(o.id)}</Text>
+          <Text style={styles.price}>₹{o.total_amount} · {STATUS[o.status] || o.status}</Text>
+          {!!o.contact && <Text style={styles.muted}>ग्राहक: {o.contact.full_name} {o.contact.phone}</Text>}
           {o.order_items.map(i => <Text key={i.id} style={styles.muted}>{i.item_name} × {i.quantity}</Text>)}
-          <Text style={styles.muted}>{o.delivery_address}</Text>
+          <Address value={o.delivery_address} />
           <Text style={styles.muted}>{o.payment_method.toUpperCase()} · {new Date(o.created_at).toLocaleString('en-IN')}</Text>
           {owner && [].concat(o.delivery_assignments || []).map((a, n) => (
             <View key={n}>
@@ -489,14 +532,47 @@ function Team() {
   );
 }
 
+function Wallet() {
+  const [rows, setRows] = useState(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('orders')
+      .select('total_amount, payment_method, delivery_assignments(commission)')
+      .eq('status', 'delivered');
+    if (error) Alert.alert('हिसाब नहीं खुला', error.message);
+    else setRows(data);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const sum = list => list.reduce((total, o) => total + Number(o.total_amount), 0);
+  const all = rows || [];
+  const paidOut = all.reduce((total, o) => total +
+    [].concat(o.delivery_assignments || []).reduce((n, a) => n + Number(a.commission || 0), 0), 0);
+
+  return (
+    <View>
+      <View style={styles.card}>
+        <Text style={styles.muted}>कुल बिक्री ({all.length} डिलीवर ऑर्डर)</Text>
+        <Text style={styles.total}>₹{sum(all)}</Text>
+        <Text style={styles.price}>Cash: ₹{sum(all.filter(o => o.payment_method === 'cash'))}</Text>
+        <Text style={styles.price}>UPI: ₹{sum(all.filter(o => o.payment_method === 'upi'))}</Text>
+        <Text style={styles.price}>डिलीवरी बॉय की कमाई: ₹{paidOut}</Text>
+        <Text style={styles.price}>बाकी: ₹{sum(all) - paidOut}</Text>
+        <Text style={styles.muted}>यह हिसाब है। असली पैसा आपके Razorpay खाते और नकद में रहता है।</Text>
+      </View>
+      <Button light title="दोबारा लोड करें" onPress={load} />
+    </View>
+  );
+}
+
 function OwnerPanel({ userId }) {
   const [tab, setTab] = useState('menu');
   return (
     <View>
-      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
+      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['wallet', 'वॉलेट'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
       <View style={{ marginTop: 12 }}>
         {tab === 'menu' && <Admin />}
         {tab === 'orders' && <Orders userId={userId} manage owner />}
+        {tab === 'wallet' && <Wallet />}
         {tab === 'team' && <Team />}
       </View>
     </View>
@@ -565,8 +641,9 @@ function DeliveryPanel({ userId, canDeliver }) {
       <Text style={styles.info}>कुल कमाई: ₹{earned}</Text>
       {active.map(a => (
         <View key={a.order_id} style={styles.card}>
-          <Text style={styles.title}>{STATUS[a.orders.status]} · ₹{a.orders.total_amount}</Text>
-          <Text style={styles.muted}>{a.orders.delivery_address}</Text>
+          <Text style={styles.title}>ऑर्डर {orderNo(a.order_id)}</Text>
+          <Text style={styles.price}>₹{a.orders.total_amount} · {STATUS[a.orders.status]}</Text>
+          <Address value={a.orders.delivery_address} />
           <Text style={styles.muted}>{a.contact?.full_name} {a.contact?.phone}</Text>
           <Text style={styles.muted}>
             {a.orders.payment_method === 'upi' ? 'UPI: सामान देने से पहले मालिक से भुगतान पक्का करें' : 'Cash: ₹' + a.orders.total_amount + ' लें'}
@@ -587,7 +664,8 @@ function DeliveryPanel({ userId, canDeliver }) {
       <Text style={styles.info}>{open.length ? 'नए ऑर्डर' : 'अभी कोई नया ऑर्डर नहीं है।'}</Text>
       {open.map(o => (
         <View key={o.order_id} style={styles.card}>
-          <Text style={styles.title}>{o.restaurant_name} · ₹{o.total_amount}</Text>
+          <Text style={styles.title}>ऑर्डर {orderNo(o.order_id)} · ₹{o.total_amount}</Text>
+          <Text style={styles.muted}>{o.restaurant_name}</Text>
           <Button title="स्वीकार करें" onPress={() => run('accept_delivery', { p_order: o.order_id })} />
         </View>
       ))}
@@ -694,6 +772,7 @@ const styles = StyleSheet.create({
   price: { color: '#681C28', fontWeight: 'bold', fontSize: 18, marginTop: 8 },
   photo: { width: '100%', height: 170, borderRadius: 10, marginVertical: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  total: { color: '#681C28', fontWeight: '900', fontSize: 36, marginTop: 4 },
   qty: { color: '#681C28', fontSize: 18, fontWeight: 'bold', marginTop: 8 },
   input: { borderWidth: 1, borderColor: '#D8BDAA', borderRadius: 10, padding: 12, color: '#222', fontSize: 16, marginTop: 10, backgroundColor: '#fff' },
   button: { backgroundColor: '#681C28', borderWidth: 1, borderColor: '#F2C66D', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 18, alignItems: 'center', marginTop: 10 },

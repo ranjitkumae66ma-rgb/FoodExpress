@@ -16,7 +16,9 @@
         "backgroundColor": "#4A080C"
       },
       "permissions": [
-        "VIBRATE"
+        "VIBRATE",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
