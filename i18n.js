@@ -3,6 +3,12 @@ let lang = 'hi';
 export const setLang = value => { lang = value; };
 
 const EN = {
+ "सही ईमेल डालें।": "Enter a valid email.",
+ "OTP पूरा डालें।": "Enter the full OTP.",
+ "मालिक का ईमेल लॉगिन": "Owner email login",
+ "ईमेल आईडी": "Email ID",
+ "मोबाइल से लॉगिन करें": "Log in with mobile",
+ "मालिक: ईमेल से लॉगिन": "Owner: log in with email",
  "नया ऑर्डर": "New order",
  "स्वीकार": "Accepted",
  "बन रहा है": "Preparing",

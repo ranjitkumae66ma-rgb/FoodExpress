@@ -159,21 +159,28 @@ function Field(props) {
 }
 
 function Login() {
+  const [byEmail, setByEmail] = useState(false);
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
+  const reset = () => { setSent(false); setOtp(''); setMessage(''); };
+
   const submit = async () => {
-    if (!/^[6-9]\d{9}$/.test(phone)) return setMessage('सही 10 अंकों का मोबाइल नंबर डालें।');
-    if (sent && otp.length !== 6) return setMessage('6 अंकों का OTP डालें।');
+    const address = email.trim().toLowerCase();
+    if (byEmail && !/^\S+@\S+\.\S+$/.test(address)) return setMessage('सही ईमेल डालें।');
+    if (!byEmail && !/^[6-9]\d{9}$/.test(phone)) return setMessage('सही 10 अंकों का मोबाइल नंबर डालें।');
+    if (sent && otp.length < 6) return setMessage('OTP पूरा डालें।');
     setBusy(true);
     setMessage('');
-    const number = '+91' + phone;
+    const who = byEmail ? { email: address } : { phone: '+91' + phone };
+    // ईमेल से नया खाता नहीं बनता; यह सिर्फ़ पहले से मौजूद खाते (मालिक) के लिए है
     const { error } = sent
-      ? await supabase.auth.verifyOtp({ phone: number, token: otp, type: 'sms' })
-      : await supabase.auth.signInWithOtp({ phone: number });
+      ? await supabase.auth.verifyOtp({ ...who, token: otp, type: byEmail ? 'email' : 'sms' })
+      : await supabase.auth.signInWithOtp(byEmail ? { ...who, options: { shouldCreateUser: false } } : who);
     setBusy(false);
     if (error) setMessage('लॉगिन नहीं हो पाया: ' + error.message);
     else if (!sent) setSent(true);
@@ -184,21 +191,24 @@ function Login() {
       <AnimatedLogo />
       <Image source={require('./assets/background.jpg')} style={styles.hero} />
       <View style={styles.card}>
-        <Text style={styles.title}>मोबाइल लॉगिन</Text>
-        <Field
-          placeholder="10 अंकों का मोबाइल नंबर"
-          keyboardType="phone-pad"
-          maxLength={10}
-          value={phone}
-          onChangeText={v => { setPhone(v); setSent(false); setOtp(''); }}
-        />
+        <Text style={styles.title}>{byEmail ? 'मालिक का ईमेल लॉगिन' : 'मोबाइल लॉगिन'}</Text>
+        {byEmail ? (
+          <TextInput style={styles.input} placeholderTextColor="#999" placeholder="ईमेल आईडी"
+            keyboardType="email-address" autoCapitalize="none" value={email}
+            onChangeText={v => { setEmail(v); reset(); }} />
+        ) : (
+          <Field placeholder="10 अंकों का मोबाइल नंबर" keyboardType="phone-pad" maxLength={10}
+            value={phone} onChangeText={v => { setPhone(v); reset(); }} />
+        )}
         {sent && (
-          <Field placeholder="OTP दर्ज करें" keyboardType="number-pad" maxLength={6}
+          <Field placeholder="OTP दर्ज करें" keyboardType="number-pad" maxLength={10}
             value={otp} onChangeText={setOtp} />
         )}
         <Button disabled={busy} onPress={submit}
           title={busy ? 'रुकिए…' : sent ? 'OTP सत्यापित करें' : 'OTP भेजें'} />
         {!!message && <Text style={styles.muted}>{message}</Text>}
+        <Button light title={byEmail ? 'मोबाइल से लॉगिन करें' : 'मालिक: ईमेल से लॉगिन'}
+          onPress={() => { setByEmail(!byEmail); reset(); }} />
       </View>
     </View>
   );

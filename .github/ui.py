@@ -9,7 +9,10 @@ nodes = list(ET.fromstring(adb('shell', 'cat', '/sdcard/ui.xml')).iter('node'))
 print('screen:', [n.get('text') for n in nodes if n.get('text')])
 
 def find(text):
-    return next((n for n in nodes if n.get('text') == text), None) or sys.exit('missing: ' + text)
+    for n in nodes:
+        if n.get('text') == text:
+            return n
+    sys.exit('missing: ' + text)
 
 find(sys.argv[1])
 if len(sys.argv) > 2:
