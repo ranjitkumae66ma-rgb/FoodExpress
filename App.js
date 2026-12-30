@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView
+  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -28,6 +28,42 @@ function Button({ title, onPress, disabled, light }) {
     >
       <Text style={[styles.buttonText, light && styles.buttonTextLight]}>{title}</Text>
     </TouchableOpacity>
+  );
+}
+
+// ZESTO के अक्षर एक-एक करके खुलते हैं और कुछ देर बाद दोबारा
+function AnimatedLogo() {
+  const letters = useRef('ZESTO'.split('').map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.stagger(350, letters.map(value => Animated.timing(value, {
+        toValue: 1, duration: 600, easing: Easing.out(Easing.back(2)), useNativeDriver: true
+      }))),
+      Animated.delay(3000),
+      Animated.parallel(letters.map(value => Animated.timing(value, {
+        toValue: 0, duration: 300, useNativeDriver: true
+      }))),
+      Animated.delay(200)
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [letters]);
+
+  return (
+    <View style={styles.logoRow} accessible accessibilityLabel="ZESTO">
+      {letters.map((value, i) => (
+        <Animated.Text key={i} style={[styles.logo, {
+          opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+          transform: [
+            { perspective: 600 },
+            { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) },
+            { rotateY: value.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '0deg'] }) },
+            { scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }
+          ]
+        }]}>{'ZESTO'[i]}</Animated.Text>
+      ))}
+    </View>
   );
 }
 
@@ -58,6 +94,7 @@ function Login() {
 
   return (
     <View>
+      <AnimatedLogo />
       <Image source={require('./assets/background.jpg')} style={styles.hero} />
       <View style={styles.card}>
         <Text style={styles.title}>मोबाइल लॉगिन</Text>
@@ -340,7 +377,7 @@ function Home({ userId }) {
 
   return (
     <View>
-      <Text style={styles.logo}>ZESTO</Text>
+      <AnimatedLogo />
       <View style={styles.row}>
         {tabs.map(([id, label]) => (
           <Button key={id} light={tab !== id} title={label} onPress={() => setTab(id)} />
@@ -381,7 +418,11 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#4A080C' },
   container: { padding: 16, paddingTop: (RNStatusBar.currentHeight || 40) + 12, paddingBottom: 60 },
   hero: { width: '100%', height: undefined, aspectRatio: 639 / 942, borderRadius: 18, marginBottom: 14 },
-  logo: { color: '#F2C66D', fontSize: 34, fontWeight: '900', letterSpacing: 4, textAlign: 'center' },
+  logoRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 8 },
+  logo: {
+    color: '#F2C66D', fontSize: 46, fontWeight: '900', fontStyle: 'italic', paddingHorizontal: 4,
+    textShadowColor: '#000', textShadowOffset: { width: 2, height: 3 }, textShadowRadius: 6
+  },
   info: { color: '#FFF1D6', textAlign: 'center', marginVertical: 12 },
   card: { backgroundColor: '#FFF8EC', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#F2C66D' },
   title: { color: '#681C28', fontWeight: 'bold', fontSize: 17 },
