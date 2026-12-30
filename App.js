@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler
+  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { useKeepAwake } from 'expo-keep-awake';
 import { supabase } from './supabase';
 
 const STATUS = {
@@ -12,6 +14,58 @@ const STATUS = {
   out_for_delivery: 'रास्ते में', delivered: 'डिलीवर हो गया', cancelled: 'रद्द'
 };
 const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
+
+const PAY_LINK = 'https://razorpay.me/@ranjitdbhagat';
+
+function payOnline(amount) {
+  Alert.alert('UPI भुगतान', 'अगले पेज पर ठीक ₹' + amount + ' भरें।', [
+    { text: 'बाद में' },
+    { text: 'भुगतान करें', onPress: () => Linking.openURL(PAY_LINK).catch(e => Alert.alert('पेज नहीं खुला', e.message)) }
+  ]);
+}
+
+// नया ऑर्डर आने पर सायरन (स्टाफ और ऑनर के फ़ोन पर, ऐप खुला रहते हुए)
+function OrderAlarm() {
+  useKeepAwake();
+  const player = useAudioPlayer(require('./assets/siren.wav'));
+  const dismissed = useRef(new Set());
+  const [fresh, setFresh] = useState([]);
+  const ringing = fresh.length > 0;
+
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    const check = async () => {
+      const { data } = await supabase.from('orders').select('id').eq('status', 'pending');
+      if (data) setFresh(data.map(o => o.id).filter(id => !dismissed.current.has(id)));
+    };
+    check();
+    const timer = setInterval(check, 8000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!ringing) return;
+    player.loop = true;
+    player.seekTo(0);
+    player.play();
+    Vibration.vibrate([0, 700, 400], true);
+    return () => {
+      try { player.pause(); } catch (e) {}
+      Vibration.cancel();
+    };
+  }, [ringing, player]);
+
+  if (!ringing) return null;
+  return (
+    <View style={[styles.card, { borderColor: '#D00', borderWidth: 4 }]}>
+      <Text style={styles.title}>🚨 {fresh.length} नया ऑर्डर आया है!</Text>
+      <Button title="सायरन बंद करें" onPress={() => {
+        fresh.forEach(id => dismissed.current.add(id));
+        setFresh([]);
+      }} />
+    </View>
+  );
+}
 
 function imageUri(value) {
   if (!value) return null;
@@ -167,7 +221,8 @@ function Shop({ onOrdered, active }) {
     setBusy(false);
     if (error) return Alert.alert('ऑर्डर नहीं हुआ', error.message);
     setCart({});
-    Alert.alert('ऑर्डर हो गया', 'स्थिति "ऑर्डर" में देखें।');
+    if (payment === 'upi') payOnline(total);
+    else Alert.alert('ऑर्डर हो गया', 'स्थिति "मेरे ऑर्डर" में देखें।');
     onOrdered();
   };
 
@@ -203,7 +258,7 @@ function Shop({ onOrdered, active }) {
           <Field placeholder="डिलीवरी का पूरा पता" multiline value={address} onChangeText={setAddress} />
           <View style={styles.row}>
             <Button light={payment !== 'cash'} title="Cash" onPress={() => setPayment('cash')} />
-            <Button light={payment !== 'upi'} title="डिलीवरी पर UPI" onPress={() => setPayment('upi')} />
+            <Button light={payment !== 'upi'} title="UPI (Online)" onPress={() => setPayment('upi')} />
           </View>
           <Button disabled={busy} title={busy ? 'रुकिए…' : 'ऑर्डर करें'} onPress={order} />
         </View>
@@ -219,7 +274,7 @@ function Orders({ userId, manage, owner }) {
 
   const load = useCallback(async () => {
     let query = supabase.from('orders')
-      .select('id, status, total_amount, payment_method, delivery_address, created_at, order_items(id, item_name, quantity), delivery_assignments(commission)')
+      .select('id, status, total_amount, payment_method, payment_status, delivery_address, created_at, order_items(id, item_name, quantity), delivery_assignments(commission)')
       .order('created_at', { ascending: false })
       .limit(50);
     if (!manage) query = query.eq('customer_id', userId);
@@ -261,6 +316,12 @@ function Orders({ userId, manage, owner }) {
               }} />
             </View>
           ))}
+          {!manage && o.payment_method === 'upi' && o.payment_status !== 'paid' && o.status !== 'cancelled' && (
+            <Button title="UPI से भुगतान करें" onPress={() => payOnline(o.total_amount)} />
+          )}
+          {manage && o.payment_method === 'upi' && (
+            <Text style={styles.price}>UPI: पैसा आया या नहीं, Razorpay में जाँचें</Text>
+          )}
           {!!o.code && <Text style={styles.price}>डिलीवरी OTP: {o.code}</Text>}
           {manage && NEXT[o.status] && (
             <Button title={STATUS[NEXT[o.status]] + ' करें'}
@@ -507,7 +568,9 @@ function DeliveryPanel({ userId, canDeliver }) {
           <Text style={styles.title}>{STATUS[a.orders.status]} · ₹{a.orders.total_amount}</Text>
           <Text style={styles.muted}>{a.orders.delivery_address}</Text>
           <Text style={styles.muted}>{a.contact?.full_name} {a.contact?.phone}</Text>
-          <Text style={styles.muted}>{a.orders.payment_method.toUpperCase()}</Text>
+          <Text style={styles.muted}>
+            {a.orders.payment_method === 'upi' ? 'UPI: सामान देने से पहले मालिक से भुगतान पक्का करें' : 'Cash: ₹' + a.orders.total_amount + ' लें'}
+          </Text>
           {a.orders.status === 'ready' && (
             <Button title="ऑर्डर उठा लिया" onPress={() => run('pick_up_order', { p_order: a.order_id })} />
           )}
@@ -570,6 +633,7 @@ function Home({ userId }) {
   return (
     <View>
       <AnimatedLogo />
+      {(role === 'owner' || role === 'staff') && <OrderAlarm />}
       {!current ? (
         <>
           <Text style={styles.info}>अपना पैनल चुनें</Text>
