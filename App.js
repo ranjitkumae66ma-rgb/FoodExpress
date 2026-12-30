@@ -564,22 +564,82 @@ function Wallet() {
   );
 }
 
+function Payouts() {
+  const [partners, setPartners] = useState(null);
+  const load = useCallback(async () => {
+    const results = await Promise.all([
+      supabase.from('profiles').select('id, full_name, phone').eq('role', 'delivery'),
+      supabase.from('delivery_assignments').select('delivery_partner_id, commission').eq('status', 'delivered'),
+      supabase.from('withdrawal_requests').select('id, partner_id, amount, status').order('created_at'),
+      supabase.from('delivery_bank_details').select('partner_id, account_holder, account_number, ifsc')
+    ]);
+    const failed = results.find(r => r.error);
+    if (failed) return Alert.alert('हिसाब नहीं खुला', failed.error.message);
+    const [people, work, requests, banks] = results.map(r => r.data);
+    setPartners(people.map(p => ({
+      ...p,
+      earned: work.filter(w => w.delivery_partner_id === p.id).reduce((n, w) => n + Number(w.commission || 0), 0),
+      paid: requests.filter(r => r.partner_id === p.id && r.status === 'paid').reduce((n, r) => n + Number(r.amount), 0),
+      pending: requests.filter(r => r.partner_id === p.id && r.status === 'pending'),
+      bank: banks.find(b => b.partner_id === p.id)
+    })));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const resolve = (request, paid) => Alert.alert(
+    paid ? '₹' + request.amount + ' भेज दिए?' : 'अस्वीकार करें?',
+    paid ? 'पहले अपने बैंक या UPI से पैसा भेजें, फिर पक्का करें।' : '',
+    [{ text: 'नहीं' }, { text: 'हाँ', onPress: async () => {
+      const { error } = await supabase.rpc('resolve_withdrawal', { p_id: request.id, p_paid: paid });
+      if (error) Alert.alert('नहीं हो पाया', error.message);
+      load();
+    } }]
+  );
+
+  return (
+    <View>
+      {partners?.length === 0 && <Text style={styles.info}>अभी कोई डिलीवरी बॉय नहीं है।</Text>}
+      {partners?.map(p => (
+        <View key={p.id} style={styles.card}>
+          <Text style={styles.title}>ID {orderNo(p.id)} · {p.full_name || p.phone}</Text>
+          <Text style={styles.muted}>{p.phone}</Text>
+          <Text style={styles.price}>कमीशन ₹{p.earned} · दिया ₹{p.paid}</Text>
+          {!!p.bank && <Text style={styles.muted} selectable>{p.bank.account_holder} · {p.bank.account_number} · {p.bank.ifsc}</Text>}
+          {p.pending.map(r => (
+            <View key={r.id}>
+              <Text style={styles.price}>विड्रॉल माँगा: ₹{r.amount}</Text>
+              <Button title="भुगतान कर दिया" onPress={() => resolve(r, true)} />
+              <Button light title="अस्वीकार" onPress={() => resolve(r, false)} />
+            </View>
+          ))}
+        </View>
+      ))}
+      <Button light title="दोबारा लोड करें" onPress={load} />
+    </View>
+  );
+}
+
 function OwnerPanel({ userId }) {
   const [tab, setTab] = useState('menu');
   return (
     <View>
-      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['wallet', 'वॉलेट'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
+      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['wallet', 'वॉलेट'], ['payouts', 'कमीशन'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
       <View style={{ marginTop: 12 }}>
         {tab === 'menu' && <Admin />}
         {tab === 'orders' && <Orders userId={userId} manage owner />}
         {tab === 'wallet' && <Wallet />}
+        {tab === 'payouts' && <Payouts />}
         {tab === 'team' && <Team />}
       </View>
     </View>
   );
 }
 
+const WITHDRAW = { pending: 'इंतज़ार में', paid: 'भुगतान हो गया', rejected: 'अस्वीकार' };
+
 function DeliveryPanel({ userId, canDeliver }) {
+  const [requests, setRequests] = useState([]);
+  const [amount, setAmount] = useState('');
   const [open, setOpen] = useState([]);
   const [mine, setMine] = useState([]);
   const [codes, setCodes] = useState({});
@@ -597,6 +657,9 @@ function DeliveryPanel({ userId, canDeliver }) {
     await Promise.all(list.filter(a => !['delivered', 'cancelled'].includes(a.orders.status)).map(async a => {
       a.contact = (await supabase.rpc('order_contact', { p_order: a.order_id })).data?.[0];
     }));
+    const history = await supabase.from('withdrawal_requests')
+      .select('id, amount, status, created_at').eq('partner_id', userId).order('created_at', { ascending: false });
+    setRequests(history.data || []);
     setOpen(available.data || []);
     setMine(list);
   }, [userId, canDeliver]);
@@ -636,9 +699,32 @@ function DeliveryPanel({ userId, canDeliver }) {
   const earned = mine.filter(a => a.orders.status === 'delivered')
     .reduce((sum, a) => sum + Number(a.commission || 0), 0);
 
+  const balance = earned - requests.filter(r => r.status !== 'rejected')
+    .reduce((sum, r) => sum + Number(r.amount), 0);
+
+  const withdraw = async () => {
+    const { error } = await supabase.rpc('request_withdrawal', { p_amount: Number(amount) });
+    if (error) return Alert.alert('विड्रॉल नहीं हुआ', error.message);
+    setAmount('');
+    Alert.alert('रिक्वेस्ट भेज दी', 'मालिक भुगतान करके पक्का करेंगे।');
+    load();
+  };
+
   return (
     <View>
-      <Text style={styles.info}>कुल कमाई: ₹{earned}</Text>
+      <View style={styles.card}>
+        <Text style={styles.muted}>आपकी ID: {orderNo(userId)}</Text>
+        <Text style={styles.total}>₹{balance}</Text>
+        <Text style={styles.muted}>निकाल सकते हैं · कुल कमाई ₹{earned}</Text>
+        <Field placeholder="कितना निकालना है (₹)" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+        <Button title="विड्रॉल करें" onPress={withdraw} />
+        {requests.map(r => (
+          <Text key={r.id} style={styles.muted}>₹{r.amount} · {WITHDRAW[r.status]}</Text>
+        ))}
+        {mine.filter(a => a.orders.status === 'delivered').map(a => (
+          <Text key={a.order_id} style={styles.muted}>ऑर्डर {orderNo(a.order_id)}: कमीशन ₹{a.commission || 0}</Text>
+        ))}
+      </View>
       {active.map(a => (
         <View key={a.order_id} style={styles.card}>
           <Text style={styles.title}>ऑर्डर {orderNo(a.order_id)}</Text>
