@@ -1,20 +1,36 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration
+  View, Text as RNText, TextInput as RNTextInput, TouchableOpacity, StyleSheet, ScrollView,
+  Image, Alert as RNAlert, Dimensions, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { tr, setLang } from './i18n';
+
+function Text({ children, ...props }) {
+  return <RNText {...props}>{React.Children.map(children, tr)}</RNText>;
+}
+
+function TextInput({ placeholder, ...props }) {
+  return <RNTextInput placeholder={tr(placeholder)} {...props} />;
+}
+
+const Alert = {
+  alert: (title, message, buttons) =>
+    RNAlert.alert(tr(title), tr(message), buttons?.map(b => ({ ...b, text: tr(b.text) })))
+};
 
 const STATUS = {
   pending: 'नया ऑर्डर', accepted: 'स्वीकार', preparing: 'बन रहा है', ready: 'तैयार',
   out_for_delivery: 'रास्ते में', delivered: 'डिलीवर हो गया', cancelled: 'रद्द'
 };
 const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
+const NEXT_LABEL = { pending: 'स्वीकार करें', accepted: 'बनाना शुरू करें', preparing: 'तैयार है' };
 
 const PAY_LINK = 'https://razorpay.me/@ranjitdbhagat';
 
@@ -367,7 +383,7 @@ function Orders({ userId, manage, owner }) {
           )}
           {!!o.code && <Text style={styles.price}>डिलीवरी OTP: {o.code}</Text>}
           {manage && NEXT[o.status] && (
-            <Button title={STATUS[NEXT[o.status]] + ' करें'}
+            <Button title={NEXT_LABEL[o.status]}
               onPress={() => run('set_order_status', { p_order: o.id, p_status: NEXT[o.status] })} />
           )}
           {manage && NEXT[o.status] && (
@@ -825,6 +841,18 @@ function Home({ userId }) {
 
 export default function App() {
   const [session, setSession] = useState(null);
+  const [language, setLanguage] = useState('hi');
+  setLang(language);
+
+  useEffect(() => {
+    AsyncStorage.getItem('language').then(value => value && setLanguage(value));
+  }, []);
+
+  const switchLanguage = () => {
+    const next = language === 'hi' ? 'en' : 'hi';
+    setLanguage(next);
+    AsyncStorage.setItem('language', next);
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -836,6 +864,9 @@ export default function App() {
     <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <TouchableOpacity style={styles.language} onPress={switchLanguage}>
+          <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
+        </TouchableOpacity>
         {session ? <Home userId={session.user.id} /> : <Login />}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -845,7 +876,9 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#4A080C' },
   container: { padding: 16, paddingTop: (RNStatusBar.currentHeight || 40) + 12, paddingBottom: 60 },
-  hero: { width: '100%', height: undefined, aspectRatio: 639 / 942, borderRadius: 18, marginBottom: 14 },
+  hero: { width: '100%', height: Dimensions.get('window').height * 0.36, resizeMode: 'contain', marginBottom: 10 },
+  language: { alignSelf: 'flex-end', borderWidth: 1, borderColor: '#F2C66D', borderRadius: 16, paddingVertical: 5, paddingHorizontal: 14 },
+  languageText: { color: '#F2C66D', fontWeight: 'bold' },
   logoRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 8 },
   logo: {
     color: '#F2C66D', fontSize: 46, fontWeight: '900', fontStyle: 'italic', paddingHorizontal: 4,
