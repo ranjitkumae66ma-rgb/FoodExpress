@@ -165,7 +165,7 @@ function Field(props) {
   return <TextInput style={styles.input} placeholderTextColor="#999" {...props} />;
 }
 
-function Login() {
+function Login({ panel }) {
   const [byEmail, setByEmail] = useState(false);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -195,8 +195,6 @@ function Login() {
 
   return (
     <View>
-      <AnimatedLogo />
-      <Image source={require('./assets/background.jpg')} style={styles.hero} />
       <View style={styles.card}>
         <Text style={styles.title}>{byEmail ? 'मालिक का ईमेल लॉगिन' : 'मोबाइल लॉगिन'}</Text>
         {byEmail ? (
@@ -214,8 +212,10 @@ function Login() {
         <Button disabled={busy} onPress={submit}
           title={busy ? 'रुकिए…' : sent ? 'OTP सत्यापित करें' : 'OTP भेजें'} />
         {!!message && <Text style={styles.muted}>{message}</Text>}
-        <Button light title={byEmail ? 'मोबाइल से लॉगिन करें' : 'मालिक: ईमेल से लॉगिन'}
-          onPress={() => { setByEmail(!byEmail); reset(); }} />
+        {panel === 'owner' && (
+          <Button light title={byEmail ? 'मोबाइल से लॉगिन करें' : 'मालिक: ईमेल से लॉगिन'}
+            onPress={() => { setByEmail(!byEmail); reset(); }} />
+        )}
       </View>
     </View>
   );
@@ -538,11 +538,23 @@ function CustomerPanel({ userId }) {
 function Team() {
   const [phone, setPhone] = useState('');
   const [restaurants, setRestaurants] = useState([]);
+  const [members, setMembers] = useState([]);
+
+  const load = useCallback(async () => {
+    const people = await supabase.from('profiles').select('id, phone, role').in('role', ['staff', 'delivery']);
+    const invites = await supabase.from('role_invites').select('phone10, role');
+    if (people.error) return Alert.alert('टीम नहीं खुली', people.error.message);
+    setMembers([
+      ...people.data,
+      ...(invites.data || []).map(i => ({ id: null, phone: i.phone10, role: i.role }))
+    ]);
+  }, []);
 
   useEffect(() => {
+    load();
     supabase.from('restaurants').select('id').order('created_at')
       .then(({ data }) => setRestaurants(data || []));
-  }, []);
+  }, [load]);
 
   const setRole = async role => {
     if (!/^[6-9]\d{9}$/.test(phone)) return Alert.alert('सही 10 अंकों का नंबर डालें');
@@ -550,17 +562,25 @@ function Team() {
       p_phone: phone, p_role: role,
       p_restaurant: role === 'staff' ? restaurants[0]?.id : null
     });
+    if (error?.message === 'User must log in once first') {
+      return Alert.alert('नहीं हो पाया', 'वह व्यक्ति पहले एक बार ऐप में लॉगिन करे।');
+    }
     Alert.alert(error ? 'नहीं हो पाया' : 'रोल बदल गया', error?.message);
+    load();
   };
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>स्टाफ / डिलीवरी बॉय जोड़ें</Text>
-      <Text style={styles.muted}>वह व्यक्ति पहले एक बार ऐप में लॉगिन करे।</Text>
       <Field placeholder="उसका मोबाइल नंबर" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={setPhone} />
       <Button title="स्टाफ बनाएँ" onPress={() => setRole('staff')} />
       <Button title="डिलीवरी बॉय बनाएँ" onPress={() => setRole('delivery')} />
       <Button light title="वापस ग्राहक बनाएँ" onPress={() => setRole('customer')} />
+      {members.map(m => (
+        <Text key={m.id || m.phone} style={styles.muted}>
+          {m.role === 'staff' ? '👨‍🍳' : '🛵'} {m.phone} · {m.id ? 'ID ' + orderNo(m.id) : 'लॉगिन बाकी'}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -708,10 +728,11 @@ function DeliveryPanel({ userId, canDeliver }) {
 
   if (!canDeliver) {
     return (
-      <Text style={styles.info}>
-        डिलीवरी का काम सिर्फ़ डिलीवरी बॉय वाले नंबर से होता है।{'\n'}
-        Owner पैनल → टीम में जाकर डिलीवरी बॉय जोड़ें।
-      </Text>
+      <View>
+        <Text style={styles.info}>डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।</Text>
+        <Team />
+        <Payouts />
+      </View>
     );
   }
 
@@ -800,9 +821,22 @@ function DeliveryPanel({ userId, canDeliver }) {
   );
 }
 
-function Home({ userId }) {
+function PanelList({ onPick }) {
+  return (
+    <View>
+      <Text style={styles.info}>अपना पैनल चुनें</Text>
+      {PANELS.map(p => (
+        <TouchableOpacity key={p.id} style={styles.card} onPress={() => onPick(p.id)}>
+          <Text style={styles.title}>{p.icon}  {p.title}</Text>
+          <Text style={styles.muted}>{p.hindi}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function Home({ userId, panel, setPanel }) {
   const [role, setRole] = useState(null);
-  const [panel, setPanel] = useState(null);
 
   useEffect(() => {
     supabase.from('profiles').select('role').eq('id', userId).single()
@@ -812,20 +846,11 @@ function Home({ userId }) {
       });
   }, [userId]);
 
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!panel) return false;
-      setPanel(null);
-      return true;
-    });
-    return () => back.remove();
-  }, [panel]);
-
   if (!role) return <Text style={styles.info}>लोड हो रहा है…</Text>;
 
-  // Owner को चारों पैनल; बाकी को अपना पैनल और ग्राहक पैनल
-  const allowed = PANELS.filter(p => role === 'owner' || p.id === role || p.id === 'customer');
+  // डेटाबेस के नियम ही तय करते हैं कि कौन क्या कर सकता है
   const current = PANELS.find(p => p.id === panel);
+  const allowed = role === 'owner' || panel === role || panel === 'customer';
 
   return (
     <View>
@@ -833,23 +858,24 @@ function Home({ userId }) {
       {(role === 'owner' || role === 'staff') && <OrderAlarm />}
       {!current ? (
         <>
-          <Text style={styles.info}>अपना पैनल चुनें</Text>
-          {allowed.map(p => (
-            <TouchableOpacity key={p.id} style={styles.card} onPress={() => setPanel(p.id)}>
-              <Text style={styles.title}>{p.icon}  {p.title}</Text>
-              <Text style={styles.muted}>{p.hindi}</Text>
-            </TouchableOpacity>
-          ))}
+          <PanelList onPick={setPanel} />
           <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
         </>
       ) : (
         <>
           <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />
           <Text style={styles.info}>{current.icon} {current.title} पैनल</Text>
-          {panel === 'customer' && <CustomerPanel userId={userId} />}
-          {panel === 'owner' && <OwnerPanel userId={userId} />}
-          {panel === 'staff' && <Orders userId={userId} manage />}
-          {panel === 'delivery' && <DeliveryPanel userId={userId} canDeliver={role === 'delivery'} />}
+          {!allowed && (
+            <View style={styles.card}>
+              <Text style={styles.title}>यह पैनल आपके नंबर के लिए नहीं है।</Text>
+              <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
+              <Button title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+            </View>
+          )}
+          {allowed && panel === 'customer' && <CustomerPanel userId={userId} />}
+          {allowed && panel === 'owner' && <OwnerPanel userId={userId} />}
+          {allowed && panel === 'staff' && <Orders userId={userId} manage />}
+          {allowed && panel === 'delivery' && <DeliveryPanel userId={userId} canDeliver={role === 'delivery'} />}
         </>
       )}
     </View>
@@ -859,7 +885,17 @@ function Home({ userId }) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [language, setLanguage] = useState('hi');
+  const [panel, setPanel] = useState(null);
   setLang(language);
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!panel) return false;
+      setPanel(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [panel]);
 
   useEffect(() => {
     AsyncStorage.getItem('language').then(value => value && setLanguage(value));
@@ -889,7 +925,20 @@ export default function App() {
             <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
           </TouchableOpacity>
         </View>
-        {session ? <Home userId={session.user.id} /> : <Login />}
+        {session ? (
+          <Home userId={session.user.id} panel={panel} setPanel={setPanel} />
+        ) : (
+          <>
+            <AnimatedLogo />
+            {!panel ? <PanelList onPick={setPanel} /> : (
+              <>
+                <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />
+                <Image source={require('./assets/background.jpg')} style={styles.hero} />
+                <Login panel={panel} />
+              </>
+            )}
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

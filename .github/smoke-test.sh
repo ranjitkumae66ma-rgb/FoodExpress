@@ -6,13 +6,20 @@ adb logcat -c
 adb shell monkey -p com.foodexpress.app -c android.intent.category.LAUNCHER 1
 sleep 30
 adb exec-out screencap -p > screen.png
-python3 .github/ui.py "OTP भेजें" "English"
+# पहली स्क्रीन पर पैनल, फिर लॉगिन
+python3 .github/ui.py "मालिक" "English"
 sleep 3
 adb exec-out screencap -p > screen-english.png
-python3 .github/ui.py "Send OTP"
+python3 .github/ui.py "Delivery partner"
+python3 .github/ui.py "Customer" "Customer"
+sleep 3
+adb shell input swipe 500 1500 500 500
+sleep 2
 python3 .github/ui.py "Send OTP" "Send OTP"
 sleep 3
 python3 .github/ui.py "Enter a valid 10-digit mobile number."
+adb shell input swipe 500 500 500 1800
+sleep 2
 # शेयर बटन से Android की शेयर स्क्रीन खुलनी चाहिए
 python3 .github/ui.py "📤 Share" "📤 Share"
 sleep 5

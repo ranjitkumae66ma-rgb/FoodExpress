@@ -3,6 +3,11 @@ let lang = 'hi';
 export const setLang = value => { lang = value; };
 
 const EN = {
+ "टीम नहीं खुली": "Could not load team",
+ "लॉगिन बाकी": "not logged in yet",
+ "डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।": "Add delivery partners and see their commission and withdrawals.",
+ "यह पैनल आपके नंबर के लिए नहीं है।": "This panel is not for your number.",
+ "मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।": "Ask the owner to add your number, or log in with another.",
  "📤 शेयर करें": "📤 Share",
  "ZESTO से खाना मँगाएँ! ऐप यहाँ से डाउनलोड करें:": "Order food with ZESTO! Download the app here:",
  "शेयर नहीं हो पाया": "Could not share",
