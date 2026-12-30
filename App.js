@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text as RNText, TextInput as RNTextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert as RNAlert, Dimensions, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration
+  Image, Alert as RNAlert, Dimensions, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration, Share
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -98,6 +98,13 @@ function Address({ value }) {
       )}
     </View>
   );
+}
+
+const APP_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/latest/download/zesto.apk';
+
+function shareApp() {
+  Share.share({ message: tr('ZESTO से खाना मँगाएँ! ऐप यहाँ से डाउनलोड करें:') + '\n' + APP_LINK })
+    .catch(e => Alert.alert('शेयर नहीं हो पाया', e.message));
 }
 
 function imageUri(value) {
@@ -874,9 +881,14 @@ export default function App() {
     <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity style={styles.language} onPress={switchLanguage}>
-          <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
-        </TouchableOpacity>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.language} onPress={shareApp}>
+            <Text style={styles.languageText}>📤 शेयर करें</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.language} onPress={switchLanguage}>
+            <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
+          </TouchableOpacity>
+        </View>
         {session ? <Home userId={session.user.id} /> : <Login />}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -887,7 +899,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#4A080C' },
   container: { padding: 16, paddingTop: (RNStatusBar.currentHeight || 40) + 12, paddingBottom: 60 },
   hero: { width: '100%', height: Dimensions.get('window').height * 0.36, resizeMode: 'contain', marginBottom: 10 },
-  language: { alignSelf: 'flex-end', borderWidth: 1, borderColor: '#F2C66D', borderRadius: 16, paddingVertical: 5, paddingHorizontal: 14 },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  language: { borderWidth: 1, borderColor: '#F2C66D', borderRadius: 16, paddingVertical: 5, paddingHorizontal: 14 },
   languageText: { color: '#F2C66D', fontWeight: 'bold' },
   logoRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 8 },
   logo: {

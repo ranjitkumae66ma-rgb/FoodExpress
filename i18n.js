@@ -3,6 +3,9 @@ let lang = 'hi';
 export const setLang = value => { lang = value; };
 
 const EN = {
+ "📤 शेयर करें": "📤 Share",
+ "ZESTO से खाना मँगाएँ! ऐप यहाँ से डाउनलोड करें:": "Order food with ZESTO! Download the app here:",
+ "शेयर नहीं हो पाया": "Could not share",
  "सही ईमेल डालें।": "Enter a valid email.",
  "OTP पूरा डालें।": "Enter the full OTP.",
  "मालिक का ईमेल लॉगिन": "Owner email login",
