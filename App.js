@@ -376,13 +376,15 @@ function Orders({ userId, manage, owner }) {
   const [orders, setOrders] = useState(null);
   const [pay, setPay] = useState({});
 
-  const load = useCallback(async () => {
+  const load = useCallback(async quiet => {
     let query = supabase.from('orders')
       .select('id, status, total_amount, payment_method, payment_status, delivery_address, created_at, order_items(id, item_name, quantity), delivery_assignments(commission)')
       .order('created_at', { ascending: false })
       .limit(50);
     if (!manage) query = query.eq('customer_id', userId);
     const { data, error } = await query;
+    // अपने-आप ताज़ा करते समय नेटवर्क की गड़बड़ी पर पुरानी सूची रहने दें
+    if (error && quiet === true) return;
     if (error) Alert.alert('ऑर्डर नहीं खुले', error.message);
     const list = data || [];
     if (!manage) {
@@ -397,7 +399,12 @@ function Orders({ userId, manage, owner }) {
     }
     setOrders(list);
   }, [userId, manage]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // नया ऑर्डर और बदली हुई स्थिति बिना बटन दबाए दिखे
+    const timer = setInterval(() => load(true), 10000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   const run = async (name, args) => {
     const { error } = await supabase.rpc(name, args);
