@@ -25,6 +25,9 @@ const Alert = {
     RNAlert.alert(tr(title), tr(message), buttons?.map(b => ({ ...b, text: tr(b.text) })))
 };
 
+// अलग डिलीवरी ऐप का build (app.config.js देखें)
+const DELIVERY_APP = process.env.EXPO_PUBLIC_APP_VARIANT === 'delivery';
+
 const STATUS = {
   pending: 'नया ऑर्डर', accepted: 'स्वीकार', preparing: 'बन रहा है', ready: 'तैयार',
   out_for_delivery: 'रास्ते में', delivered: 'डिलीवर हो गया', cancelled: 'रद्द'
@@ -698,13 +701,15 @@ function DeliveryPanel({ userId, canDeliver }) {
   const [codes, setCodes] = useState({});
   const [bank, setBank] = useState({ account_holder: '', account_number: '', ifsc: '' });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async quiet => {
     if (!canDeliver) return;
     const available = await supabase.rpc('available_orders');
     const assigned = await supabase.from('delivery_assignments')
       .select('order_id, commission, orders(status, total_amount, payment_method, delivery_address)')
       .eq('delivery_partner_id', userId);
     const error = available.error || assigned.error;
+    // अपने-आप ताज़ा करते समय नेटवर्क की गड़बड़ी पर पुरानी सूची रहने दें
+    if (error && quiet === true) return;
     if (error) Alert.alert('ऑर्डर नहीं खुले', error.message);
     const list = assigned.data || [];
     await Promise.all(list.filter(a => !['delivered', 'cancelled'].includes(a.orders.status)).map(async a => {
@@ -725,6 +730,12 @@ function DeliveryPanel({ userId, canDeliver }) {
         .then(({ data }) => data && setBank(data));
     }
   }, [load, userId, canDeliver]);
+
+  useEffect(() => {
+    if (!DELIVERY_APP || !canDeliver) return;
+    const timer = setInterval(() => load(true), 10000);
+    return () => clearInterval(timer);
+  }, [load, canDeliver]);
 
   if (!canDeliver) {
     return (
@@ -809,7 +820,7 @@ function DeliveryPanel({ userId, canDeliver }) {
           <Button title="स्वीकार करें" onPress={() => run('accept_delivery', { p_order: o.order_id })} />
         </View>
       ))}
-      <Button light title="दोबारा लोड करें" onPress={load} />
+      <Button light title="दोबारा लोड करें" onPress={() => load()} />
       <View style={styles.card}>
         <Text style={styles.title}>बैंक जानकारी</Text>
         <Field placeholder="खाताधारक का नाम" value={bank.account_holder} onChangeText={v => setBank({ ...bank, account_holder: v })} />
@@ -817,6 +828,15 @@ function DeliveryPanel({ userId, canDeliver }) {
         <Field placeholder="IFSC" autoCapitalize="characters" value={bank.ifsc} onChangeText={v => setBank({ ...bank, ifsc: v })} />
         <Button title="सेव करें" onPress={saveBank} />
       </View>
+    </View>
+  );
+}
+
+function AppHeader() {
+  return (
+    <View>
+      <AnimatedLogo />
+      {DELIVERY_APP && <Text style={styles.info}>🛵 {'डिलीवरी पार्टनर'}</Text>}
     </View>
   );
 }
@@ -835,6 +855,20 @@ function PanelList({ onPick }) {
   );
 }
 
+function DeliveryHome({ userId, role }) {
+  return (
+    <View>
+      {role === 'delivery' ? <DeliveryPanel userId={userId} canDeliver /> : (
+        <View style={styles.card}>
+          <Text style={styles.title}>यह ऐप सिर्फ़ डिलीवरी पार्टनर के लिए है।</Text>
+          <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
+        </View>
+      )}
+      <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+    </View>
+  );
+}
+
 function Home({ userId, panel, setPanel }) {
   const [role, setRole] = useState(null);
 
@@ -847,6 +881,15 @@ function Home({ userId, panel, setPanel }) {
   }, [userId]);
 
   if (!role) return <Text style={styles.info}>लोड हो रहा है…</Text>;
+
+  if (DELIVERY_APP) {
+    return (
+      <View>
+        <AppHeader />
+        <DeliveryHome userId={userId} role={role} />
+      </View>
+    );
+  }
 
   // डेटाबेस के नियम ही तय करते हैं कि कौन क्या कर सकता है
   const current = PANELS.find(p => p.id === panel);
@@ -885,12 +928,12 @@ function Home({ userId, panel, setPanel }) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [language, setLanguage] = useState('hi');
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState(DELIVERY_APP ? 'delivery' : null);
   setLang(language);
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!panel) return false;
+      if (!panel || DELIVERY_APP) return false;
       setPanel(null);
       return true;
     });
@@ -918,9 +961,11 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.topBar}>
-          <TouchableOpacity style={styles.language} onPress={shareApp}>
-            <Text style={styles.languageText}>📤 शेयर करें</Text>
-          </TouchableOpacity>
+          {DELIVERY_APP ? <View /> : (
+            <TouchableOpacity style={styles.language} onPress={shareApp}>
+              <Text style={styles.languageText}>📤 शेयर करें</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.language} onPress={switchLanguage}>
             <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
           </TouchableOpacity>
@@ -929,10 +974,10 @@ export default function App() {
           <Home userId={session.user.id} panel={panel} setPanel={setPanel} />
         ) : (
           <>
-            <AnimatedLogo />
+            <AppHeader />
             {!panel ? <PanelList onPick={setPanel} /> : (
               <>
-                <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />
+                {!DELIVERY_APP && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
                 <Image source={require('./assets/background.jpg')} style={styles.hero} />
                 <Login panel={panel} />
               </>
