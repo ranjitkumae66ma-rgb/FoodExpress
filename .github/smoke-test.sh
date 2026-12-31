@@ -18,7 +18,12 @@ adb shell input swipe 500 1500 500 500
 sleep 2
 python3 .github/ui.py "Send OTP" "Send OTP"
 sleep 3
+# लॉगिन कार्ड का संदेश बटन के नीचे आता है
+adb shell input swipe 500 1500 500 500
+sleep 2
 python3 .github/ui.py "Enter a valid 10-digit mobile number."
+adb shell input swipe 500 500 500 1800
+sleep 1
 adb shell input swipe 500 500 500 1800
 sleep 1
 adb shell input swipe 500 500 500 1800
