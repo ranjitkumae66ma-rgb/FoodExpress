@@ -25,8 +25,11 @@ const Alert = {
     RNAlert.alert(tr(title), tr(message), buttons?.map(b => ({ ...b, text: tr(b.text) })))
 };
 
-// अलग डिलीवरी ऐप का build (app.config.js देखें)
+// अलग डिलीवरी और ग्राहक ऐप के build (app.config.js देखें)
 const DELIVERY_APP = process.env.EXPO_PUBLIC_APP_VARIANT === 'delivery';
+const CUSTOMER_APP = process.env.EXPO_PUBLIC_APP_VARIANT === 'customer';
+// अलग ऐप में एक ही पैनल होता है
+const ONLY_PANEL = DELIVERY_APP ? 'delivery' : CUSTOMER_APP ? 'customer' : null;
 
 const STATUS = {
   pending: 'नया ऑर्डर', accepted: 'स्वीकार', preparing: 'बन रहा है', ready: 'तैयार',
@@ -126,7 +129,7 @@ function Address({ value }) {
   );
 }
 
-const APP_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/latest/download/zesto.apk';
+const APP_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/download/customer/zesto-food.apk';
 
 const DELIVERY_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/download/delivery/zesto-delivery.apk';
 
@@ -939,6 +942,16 @@ function Home({ userId, panel, setPanel }) {
     );
   }
 
+  if (CUSTOMER_APP) {
+    return (
+      <View>
+        <AnimatedLogo />
+        <CustomerPanel userId={userId} />
+        <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+      </View>
+    );
+  }
+
   // डेटाबेस के नियम ही तय करते हैं कि कौन क्या कर सकता है
   const current = PANELS.find(p => p.id === panel);
   const allowed = role === 'owner' || panel === role || panel === 'customer';
@@ -975,7 +988,7 @@ function Home({ userId, panel, setPanel }) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [language, setLanguage] = useState('hi');
-  const [panel, setPanel] = useState(DELIVERY_APP ? 'delivery' : null);
+  const [panel, setPanel] = useState(ONLY_PANEL);
   const [intro, setIntro] = useState(true);
   setLang(language);
 
@@ -986,7 +999,7 @@ export default function App() {
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!panel || DELIVERY_APP) return false;
+      if (!panel || ONLY_PANEL) return false;
       setPanel(null);
       return true;
     });
@@ -1038,7 +1051,7 @@ export default function App() {
             <AppHeader />
             {!panel ? <PanelList onPick={setPanel} /> : (
               <>
-                {!DELIVERY_APP && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
+                {!ONLY_PANEL && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
                 <Image source={require('./assets/background.jpg')} style={styles.hero} />
                 <Login panel={panel} />
               </>
