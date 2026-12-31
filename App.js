@@ -36,12 +36,33 @@ const NEXT = { pending: 'accepted', accepted: 'preparing', preparing: 'ready' };
 const NEXT_LABEL = { pending: 'स्वीकार करें', accepted: 'बनाना शुरू करें', preparing: 'तैयार है' };
 
 const PAY_LINK = 'https://razorpay.me/@ranjitdbhagat';
+const UPI_ID = 'BHARATPE.8R0H0T6N4I11015@fbpe';
+const UPI_APPS = [
+  { name: 'PhonePe', url: 'phonepe://pay', color: '#5F259F' },
+  { name: 'Google Pay', url: 'tez://upi/pay', color: '#1A73E8' },
+  { name: 'Paytm', url: 'paytmmp://pay', color: '#002E6E' },
+  { name: 'दूसरा UPI ऐप', url: 'upi://pay', color: '#681C28' }
+];
 
-function payOnline(amount) {
-  Alert.alert('UPI भुगतान', 'अगले पेज पर ठीक ₹' + amount + ' भरें।', [
-    { text: 'बाद में' },
-    { text: 'भुगतान करें', onPress: () => Linking.openURL(PAY_LINK).catch(e => Alert.alert('पेज नहीं खुला', e.message)) }
-  ]);
+// चुने हुए UPI ऐप में रकम भरी हुई खुलती है। पैसा आया या नहीं, मालिक जाँचते हैं।
+function UpiButtons({ amount, note }) {
+  const open = url => Linking.openURL(url)
+    .catch(() => Alert.alert('ऐप नहीं खुला', 'यह ऐप फ़ोन में नहीं है। दूसरा विकल्प चुनें।'));
+  const query = '?pa=' + UPI_ID + '&pn=ZESTO&am=' + Number(amount).toFixed(2) +
+    '&cu=INR&tn=' + encodeURIComponent(note);
+  return (
+    <View>
+      <Text style={styles.price}>UPI से ₹{amount} भरें</Text>
+      {UPI_APPS.map(app => (
+        <TouchableOpacity key={app.name} style={[styles.button, { backgroundColor: app.color }]}
+          onPress={() => open(app.url + query)}>
+          <Text style={styles.buttonText}>{app.name}</Text>
+        </TouchableOpacity>
+      ))}
+      <Button light title="Razorpay पेज से भरें" onPress={() => open(PAY_LINK)} />
+      <Text style={styles.muted}>भुगतान एक ही बार करें। पैसा मिलने की पुष्टि मालिक करते हैं।</Text>
+    </View>
+  );
 }
 
 // नया ऑर्डर आने पर सायरन (स्टाफ, ऑनर और डिलीवरी पार्टनर के फ़ोन पर, ऐप खुला रहते हुए)
@@ -325,7 +346,7 @@ function Shop({ onOrdered, active }) {
     if (error) return Alert.alert('ऑर्डर नहीं हुआ', error.message);
     setCart({});
     setSpot('');
-    if (payment === 'upi') payOnline(total);
+    if (payment === 'upi') Alert.alert('ऑर्डर हो गया', 'नीचे अपना UPI ऐप चुनकर भुगतान करें।');
     else Alert.alert('ऑर्डर हो गया', 'स्थिति "मेरे ऑर्डर" में देखें।');
     onOrdered();
   };
@@ -437,10 +458,10 @@ function Orders({ userId, manage, owner }) {
             </View>
           ))}
           {!manage && o.payment_method === 'upi' && o.payment_status !== 'paid' && o.status !== 'cancelled' && (
-            <Button title="UPI से भुगतान करें" onPress={() => payOnline(o.total_amount)} />
+            <UpiButtons amount={o.total_amount} note={'ZESTO ' + orderNo(o.id).slice(1)} />
           )}
           {manage && o.payment_method === 'upi' && (
-            <Text style={styles.price}>UPI: पैसा आया या नहीं, Razorpay में जाँचें</Text>
+            <Text style={styles.price}>UPI: पैसा आया या नहीं, BharatPe में जाँचें</Text>
           )}
           {!!o.code && <Text style={styles.price}>डिलीवरी OTP: {o.code}</Text>}
           {manage && NEXT[o.status] && (
@@ -653,7 +674,7 @@ function Wallet() {
         <Text style={styles.price}>UPI: ₹{sum(all.filter(o => o.payment_method === 'upi'))}</Text>
         <Text style={styles.price}>डिलीवरी बॉय की कमाई: ₹{paidOut}</Text>
         <Text style={styles.price}>बाकी: ₹{sum(all) - paidOut}</Text>
-        <Text style={styles.muted}>यह हिसाब है। असली पैसा आपके Razorpay खाते और नकद में रहता है।</Text>
+        <Text style={styles.muted}>यह हिसाब है। असली पैसा आपके BharatPe / Razorpay खाते और नकद में रहता है।</Text>
       </View>
       <Button light title="दोबारा लोड करें" onPress={load} />
     </View>
