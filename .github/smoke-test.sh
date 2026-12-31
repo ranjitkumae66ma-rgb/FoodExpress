@@ -10,7 +10,6 @@ adb exec-out screencap -p > screen.png
 python3 .github/ui.py "मालिक" "English"
 sleep 3
 adb exec-out screencap -p > screen-english.png
-python3 .github/ui.py "Delivery partner"
 python3 .github/ui.py "Customer" "Customer"
 sleep 3
 adb shell input swipe 500 1500 500 500

@@ -543,8 +543,7 @@ function Admin() {
 const PANELS = [
   { id: 'customer', title: 'Customer', hindi: 'ग्राहक', icon: '🛍️' },
   { id: 'owner', title: 'Owner / Admin', hindi: 'मालिक', icon: '🏪' },
-  { id: 'staff', title: 'Staff', hindi: 'स्टाफ', icon: '👨‍🍳' },
-  { id: 'delivery', title: 'Delivery Partner', hindi: 'डिलीवरी पार्टनर', icon: '🛵' }
+  { id: 'staff', title: 'Staff', hindi: 'स्टाफ', icon: '👨‍🍳' }
 ];
 
 function Tabs({ tabs, tab, setTab }) {
@@ -717,7 +716,7 @@ function OwnerPanel({ userId }) {
         {tab === 'orders' && <Orders userId={userId} manage owner />}
         {tab === 'wallet' && <Wallet />}
         {tab === 'payouts' && <Payouts />}
-        {tab === 'team' && <Team />}
+        {tab === 'team' && <><Team /><GetDeliveryApp /></>}
       </View>
     </View>
   );
@@ -725,7 +724,7 @@ function OwnerPanel({ userId }) {
 
 const WITHDRAW = { pending: 'इंतज़ार में', paid: 'भुगतान हो गया', rejected: 'अस्वीकार' };
 
-function DeliveryPanel({ userId, canDeliver }) {
+function DeliveryPanel({ userId }) {
   const [requests, setRequests] = useState([]);
   const [amount, setAmount] = useState('');
   const [open, setOpen] = useState([]);
@@ -734,7 +733,6 @@ function DeliveryPanel({ userId, canDeliver }) {
   const [bank, setBank] = useState({ account_holder: '', account_number: '', ifsc: '' });
 
   const load = useCallback(async quiet => {
-    if (!canDeliver) return;
     const available = await supabase.rpc('available_orders');
     const assigned = await supabase.from('delivery_assignments')
       .select('order_id, commission, orders(status, total_amount, payment_method, delivery_address)')
@@ -752,32 +750,20 @@ function DeliveryPanel({ userId, canDeliver }) {
     setRequests(history.data || []);
     setOpen(available.data || []);
     setMine(list);
-  }, [userId, canDeliver]);
+  }, [userId]);
 
   useEffect(() => {
     load();
-    if (canDeliver) {
-      supabase.from('delivery_bank_details').select('account_holder, account_number, ifsc')
-        .eq('partner_id', userId).maybeSingle()
-        .then(({ data }) => data && setBank(data));
-    }
-  }, [load, userId, canDeliver]);
+    supabase.from('delivery_bank_details').select('account_holder, account_number, ifsc')
+      .eq('partner_id', userId).maybeSingle()
+      .then(({ data }) => data && setBank(data));
+  }, [load, userId]);
 
   useEffect(() => {
-    if (!DELIVERY_APP || !canDeliver) return;
+    if (!DELIVERY_APP) return;
     const timer = setInterval(() => load(true), 10000);
     return () => clearInterval(timer);
-  }, [load, canDeliver]);
-
-  if (!canDeliver) {
-    return (
-      <View>
-        <Text style={styles.info}>डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।</Text>
-        <Team />
-        <Payouts />
-      </View>
-    );
-  }
+  }, [load]);
 
   const run = async (name, args) => {
     const { data, error } = await supabase.rpc(name, args);
@@ -890,7 +876,7 @@ function PanelList({ onPick }) {
 function DeliveryHome({ userId, role }) {
   return (
     <View>
-      {role === 'delivery' ? <DeliveryPanel userId={userId} canDeliver /> : (
+      {role === 'delivery' ? <DeliveryPanel userId={userId} /> : (
         <View style={styles.card}>
           <Text style={styles.title}>यह ऐप सिर्फ़ डिलीवरी पार्टनर के लिए है।</Text>
           <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
@@ -947,11 +933,9 @@ function Home({ userId, panel, setPanel }) {
               <Button title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
             </View>
           )}
-          {panel === 'delivery' && <GetDeliveryApp />}
           {allowed && panel === 'customer' && <CustomerPanel userId={userId} />}
           {allowed && panel === 'owner' && <OwnerPanel userId={userId} />}
           {allowed && panel === 'staff' && <Orders userId={userId} manage />}
-          {allowed && panel === 'delivery' && <DeliveryPanel userId={userId} canDeliver={role === 'delivery'} />}
         </>
       )}
     </View>
@@ -1011,7 +995,6 @@ export default function App() {
                 {!DELIVERY_APP && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
                 <Image source={require('./assets/background.jpg')} style={styles.hero} />
                 <Login panel={panel} />
-                {!DELIVERY_APP && panel === 'delivery' && <GetDeliveryApp />}
               </>
             )}
           </>
