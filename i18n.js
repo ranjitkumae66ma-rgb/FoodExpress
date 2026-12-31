@@ -12,6 +12,7 @@ const EN = {
  "लॉगिन": "Login",
  "अकाउंट बनाएँ": "Create account",
  "आपका नाम": "Your name",
+ "फ़ूड डिलीवरी": "Food Delivery",
  "टीम नहीं खुली": "Could not load team",
  "लॉगिन बाकी": "not logged in yet",
  "डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।": "Add delivery partners and see their commission and withdrawals.",

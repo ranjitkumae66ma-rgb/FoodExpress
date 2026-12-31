@@ -4,9 +4,14 @@ module.exports = ({ config }) => {
   return {
     ...config,
     name: 'ZESTO Delivery',
+    icon: './assets/icon-delivery.png',
     android: {
       ...config.android,
       package: 'com.foodexpress.delivery',
+      adaptiveIcon: {
+        ...config.android.adaptiveIcon,
+        foregroundImage: './assets/adaptive-icon-delivery.png'
+      },
       versionCode: Number(process.env.GITHUB_RUN_NUMBER || 1)
     }
   };

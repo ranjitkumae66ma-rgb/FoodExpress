@@ -44,8 +44,8 @@ function payOnline(amount) {
   ]);
 }
 
-// नया ऑर्डर आने पर सायरन (स्टाफ और ऑनर के फ़ोन पर, ऐप खुला रहते हुए)
-function OrderAlarm() {
+// नया ऑर्डर आने पर सायरन (स्टाफ, ऑनर और डिलीवरी पार्टनर के फ़ोन पर, ऐप खुला रहते हुए)
+function OrderAlarm({ delivery }) {
   useKeepAwake();
   const player = useAudioPlayer(require('./assets/siren.wav'));
   const dismissed = useRef(new Set());
@@ -55,13 +55,15 @@ function OrderAlarm() {
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     const check = async () => {
-      const { data } = await supabase.from('orders').select('id, total_amount').eq('status', 'pending');
-      if (data) setFresh(data.filter(o => !dismissed.current.has(o.id)));
+      const { data } = delivery
+        ? await supabase.rpc('available_orders')
+        : await supabase.from('orders').select('id, total_amount').eq('status', 'pending');
+      if (data) setFresh(data.map(o => ({ ...o, id: o.id || o.order_id })).filter(o => !dismissed.current.has(o.id)));
     };
     check();
     const timer = setInterval(check, 8000);
     return () => clearInterval(timer);
-  }, []);
+  }, [delivery]);
 
   useEffect(() => {
     if (!ringing) return;
@@ -883,7 +885,7 @@ function PanelList({ onPick }) {
 function DeliveryHome({ userId, role }) {
   return (
     <View>
-      {role === 'delivery' ? <DeliveryPanel userId={userId} /> : (
+      {role === 'delivery' ? <><OrderAlarm delivery /><DeliveryPanel userId={userId} /></> : (
         <View style={styles.card}>
           <Text style={styles.title}>यह ऐप सिर्फ़ डिलीवरी पार्टनर के लिए है।</Text>
           <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
@@ -953,7 +955,13 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [language, setLanguage] = useState('hi');
   const [panel, setPanel] = useState(DELIVERY_APP ? 'delivery' : null);
+  const [intro, setIntro] = useState(true);
   setLang(language);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIntro(false), 2800);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -979,6 +987,16 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  if (intro) {
+    return (
+      <View style={[styles.safe, { justifyContent: 'center' }]}>
+        <StatusBar style="light" />
+        <AnimatedLogo />
+        <Text style={styles.info}>{DELIVERY_APP ? 'डिलीवरी पार्टनर' : 'फ़ूड डिलीवरी'}</Text>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
