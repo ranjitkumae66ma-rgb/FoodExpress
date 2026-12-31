@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # APK इंस्टॉल करके खोलता है, लॉगिन स्क्रीन और भाषा बदलना जाँचता है
 set -ex
+# एमुलेटर की स्क्रीन के हिसाब से स्क्रॉल
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${size%x*}; H=${size#*x}
+swipe_up() { adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 400; }
+swipe_down() { adb shell input swipe $((W/2)) $((H/4)) $((W/2)) $((H*3/4)) 400; }
 adb install zesto.apk
 adb logcat -c
 adb shell monkey -p com.foodexpress.app -c android.intent.category.LAUNCHER 1
@@ -12,21 +17,21 @@ sleep 3
 adb exec-out screencap -p > screen-english.png
 python3 .github/ui.py "Customer" "Customer"
 sleep 3
-adb shell input swipe 500 1500 500 500
+swipe_up
 sleep 1
-adb shell input swipe 500 1500 500 500
+swipe_up
 sleep 2
 python3 .github/ui.py "Send OTP" "Send OTP"
 sleep 3
 # लॉगिन कार्ड का संदेश बटन के नीचे आता है
-adb shell input swipe 500 1500 500 500
+swipe_up
 sleep 2
 python3 .github/ui.py "Enter a valid 10-digit mobile number."
-adb shell input swipe 500 500 500 1800
+swipe_down
 sleep 1
-adb shell input swipe 500 500 500 1800
+swipe_down
 sleep 1
-adb shell input swipe 500 500 500 1800
+swipe_down
 sleep 2
 # शेयर बटन से Android की शेयर स्क्रीन खुलनी चाहिए
 python3 .github/ui.py "📤 Share" "📤 Share"
