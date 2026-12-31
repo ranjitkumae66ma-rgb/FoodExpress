@@ -105,9 +105,27 @@ function Address({ value }) {
 
 const APP_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/latest/download/zesto.apk';
 
-function shareApp() {
-  Share.share({ message: tr('ZESTO से खाना मँगाएँ! ऐप यहाँ से डाउनलोड करें:') + '\n' + APP_LINK })
+const DELIVERY_LINK = 'https://github.com/ranjitkumae66ma-rgb/FoodExpress/releases/download/delivery/zesto-delivery.apk';
+
+function share(text, link) {
+  Share.share({ message: tr(text) + '\n' + link })
     .catch(e => Alert.alert('शेयर नहीं हो पाया', e.message));
+}
+
+const shareDelivery = () => share('ZESTO Delivery ऐप यहाँ से डाउनलोड करें:', DELIVERY_LINK);
+const shareApp = () => DELIVERY_APP
+  ? shareDelivery()
+  : share('ZESTO से खाना मँगाएँ! ऐप यहाँ से डाउनलोड करें:', APP_LINK);
+
+// मुख्य ऐप से डिलीवरी ऐप इंस्टॉल / शेयर करना
+function GetDeliveryApp() {
+  return (
+    <View>
+      <Button title="📥 डिलीवरी ऐप इंस्टॉल करें"
+        onPress={() => Linking.openURL(DELIVERY_LINK).catch(e => Alert.alert('पेज नहीं खुला', e.message))} />
+      <Button light title="📤 डिलीवरी ऐप शेयर करें" onPress={shareDelivery} />
+    </View>
+  );
 }
 
 function imageUri(value) {
@@ -170,6 +188,8 @@ function Field(props) {
 
 function Login({ panel }) {
   const [byEmail, setByEmail] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -183,6 +203,7 @@ function Login({ panel }) {
     const address = email.trim().toLowerCase();
     if (byEmail && !/^\S+@\S+\.\S+$/.test(address)) return setMessage('सही ईमेल डालें।');
     if (!byEmail && !/^[6-9]\d{9}$/.test(phone)) return setMessage('सही 10 अंकों का मोबाइल नंबर डालें।');
+    if (signup && !byEmail && !name.trim()) return setMessage('अपना नाम लिखें।');
     if (sent && otp.length < 6) return setMessage('OTP पूरा डालें।');
     setBusy(true);
     setMessage('');
@@ -190,7 +211,9 @@ function Login({ panel }) {
     // ईमेल से नया खाता नहीं बनता; यह सिर्फ़ पहले से मौजूद खाते (मालिक) के लिए है
     const { error } = sent
       ? await supabase.auth.verifyOtp({ ...who, token: otp, type: byEmail ? 'email' : 'sms' })
-      : await supabase.auth.signInWithOtp(byEmail ? { ...who, options: { shouldCreateUser: false } } : who);
+      : await supabase.auth.signInWithOtp(byEmail
+        ? { ...who, options: { shouldCreateUser: false } }
+        : signup ? { ...who, options: { data: { full_name: name.trim().slice(0, 80) } } } : who);
     setBusy(false);
     if (error) setMessage('लॉगिन नहीं हो पाया: ' + error.message);
     else if (!sent) setSent(true);
@@ -199,7 +222,16 @@ function Login({ panel }) {
   return (
     <View>
       <View style={styles.card}>
-        <Text style={styles.title}>{byEmail ? 'मालिक का ईमेल लॉगिन' : 'मोबाइल लॉगिन'}</Text>
+        <Text style={styles.title}>{byEmail ? 'मालिक का ईमेल लॉगिन' : signup ? 'नया अकाउंट बनाएँ' : 'मोबाइल लॉगिन'}</Text>
+        {!byEmail && (
+          <View style={styles.row}>
+            <Button light={signup} title="लॉगिन" onPress={() => { setSignup(false); reset(); }} />
+            <Button light={!signup} title="अकाउंट बनाएँ" onPress={() => { setSignup(true); reset(); }} />
+          </View>
+        )}
+        {signup && !byEmail && (
+          <Field placeholder="आपका नाम" maxLength={80} value={name} onChangeText={setName} />
+        )}
         {byEmail ? (
           <TextInput style={styles.input} placeholderTextColor="#999" placeholder="ईमेल आईडी"
             keyboardType="email-address" autoCapitalize="none" value={email}
@@ -217,7 +249,7 @@ function Login({ panel }) {
         {!!message && <Text style={styles.muted}>{message}</Text>}
         {panel === 'owner' && (
           <Button light title={byEmail ? 'मोबाइल से लॉगिन करें' : 'मालिक: ईमेल से लॉगिन'}
-            onPress={() => { setByEmail(!byEmail); reset(); }} />
+            onPress={() => { setByEmail(!byEmail); setSignup(false); reset(); }} />
         )}
       </View>
     </View>
@@ -915,6 +947,7 @@ function Home({ userId, panel, setPanel }) {
               <Button title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
             </View>
           )}
+          {panel === 'delivery' && <GetDeliveryApp />}
           {allowed && panel === 'customer' && <CustomerPanel userId={userId} />}
           {allowed && panel === 'owner' && <OwnerPanel userId={userId} />}
           {allowed && panel === 'staff' && <Orders userId={userId} manage />}
@@ -961,11 +994,9 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.topBar}>
-          {DELIVERY_APP ? <View /> : (
-            <TouchableOpacity style={styles.language} onPress={shareApp}>
-              <Text style={styles.languageText}>📤 शेयर करें</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity style={styles.language} onPress={shareApp}>
+            <Text style={styles.languageText}>📤 शेयर करें</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.language} onPress={switchLanguage}>
             <Text style={styles.languageText}>{language === 'hi' ? 'English' : 'हिंदी'}</Text>
           </TouchableOpacity>
@@ -980,6 +1011,7 @@ export default function App() {
                 {!DELIVERY_APP && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
                 <Image source={require('./assets/background.jpg')} style={styles.hero} />
                 <Login panel={panel} />
+                {!DELIVERY_APP && panel === 'delivery' && <GetDeliveryApp />}
               </>
             )}
           </>

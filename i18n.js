@@ -4,6 +4,14 @@ export const setLang = value => { lang = value; };
 
 const EN = {
  "यह ऐप सिर्फ़ डिलीवरी पार्टनर के लिए है।": "This app is only for delivery partners.",
+ "ZESTO Delivery ऐप यहाँ से डाउनलोड करें:": "Download the ZESTO Delivery app here:",
+ "📥 डिलीवरी ऐप इंस्टॉल करें": "📥 Install delivery app",
+ "📤 डिलीवरी ऐप शेयर करें": "📤 Share delivery app",
+ "अपना नाम लिखें।": "Enter your name.",
+ "नया अकाउंट बनाएँ": "Create your account",
+ "लॉगिन": "Login",
+ "अकाउंट बनाएँ": "Create account",
+ "आपका नाम": "Your name",
  "टीम नहीं खुली": "Could not load team",
  "लॉगिन बाकी": "not logged in yet",
  "डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।": "Add delivery partners and see their commission and withdrawals.",

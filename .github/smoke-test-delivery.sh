@@ -8,7 +8,9 @@ sleep 30
 adb exec-out screencap -p > screen.png
 python3 .github/ui.py "English" "English"
 sleep 3
-python3 .github/ui.py "Mobile login"
+python3 .github/ui.py "📤 Share"
+adb shell input swipe 500 1500 500 500
+sleep 1
 adb shell input swipe 500 1500 500 500
 sleep 2
 python3 .github/ui.py "Send OTP" "Send OTP"
