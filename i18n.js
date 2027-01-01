@@ -49,7 +49,7 @@ const EN = {
  "भुगतान करें": "Pay now",
  "पेज नहीं खुला": "Could not open page",
  "नया ऑर्डर आया है!": "new order(s)!",
- "सायरन बंद करें": "Stop siren",
+ "रिंगटोन बंद करें": "Stop ringtone",
  "📍 नक्शे पर लोकेशन खोलें": "📍 Open location in Maps",
  "सही 10 अंकों का मोबाइल नंबर डालें।": "Enter a valid 10-digit mobile number.",
  "6 अंकों का OTP डालें।": "Enter the 6-digit OTP.",

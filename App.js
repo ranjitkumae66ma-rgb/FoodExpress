@@ -68,10 +68,10 @@ function UpiButtons({ amount, note }) {
   );
 }
 
-// नया ऑर्डर आने पर सायरन (स्टाफ, ऑनर और डिलीवरी पार्टनर के फ़ोन पर, ऐप खुला रहते हुए)
+// नया ऑर्डर आने पर रिंगटोन (स्टाफ, ऑनर और डिलीवरी पार्टनर के फ़ोन पर, ऐप खुला रहते हुए)
 function OrderAlarm({ delivery }) {
   useKeepAwake();
-  const player = useAudioPlayer(require('./assets/siren.wav'));
+  const player = useAudioPlayer(require('./assets/ringtone.wav'));
   const dismissed = useRef(new Set());
   const [fresh, setFresh] = useState([]);
   const ringing = fresh.length > 0;
@@ -106,7 +106,7 @@ function OrderAlarm({ delivery }) {
     <View style={[styles.card, { borderColor: '#D00', borderWidth: 4 }]}>
       <Text style={styles.title}>🚨 {fresh.length} नया ऑर्डर आया है!</Text>
       {fresh.map(o => <Text key={o.id} style={styles.price}>{orderNo(o.id)} · ₹{o.total_amount}</Text>)}
-      <Button title="सायरन बंद करें" onPress={() => {
+      <Button title="रिंगटोन बंद करें" onPress={() => {
         fresh.forEach(o => dismissed.current.add(o.id));
         setFresh([]);
       }} />
