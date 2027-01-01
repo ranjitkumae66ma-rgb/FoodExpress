@@ -904,7 +904,8 @@ function PanelList({ onPick }) {
   return (
     <View>
       <Text style={styles.info}>अपना पैनल चुनें</Text>
-      {PANELS.map(p => (
+      {/* ग्राहक का अलग ऐप (ZESTO Food) है */}
+      {PANELS.filter(p => p.id !== 'customer').map(p => (
         <TouchableOpacity key={p.id} style={styles.card} onPress={() => onPick(p.id)}>
           <Text style={styles.title}>{p.icon}  {p.title}</Text>
           <Text style={styles.muted}>{p.hindi}</Text>
