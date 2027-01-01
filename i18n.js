@@ -21,6 +21,8 @@ const EN = {
  "Razorpay पेज से भरें": "Pay on the Razorpay page",
  "भुगतान एक ही बार करें। पैसा मिलने की पुष्टि मालिक करते हैं।": "Pay only once. The owner confirms receipt.",
  "नीचे अपना UPI ऐप चुनकर भुगतान करें।": "Choose your UPI app below to pay.",
+ "🔄 रिफ्रेश": "🔄 Refresh",
+ "⚠️ आपके 3 ऑर्डर अधूरे हैं। नया ऑर्डर लेने से पहले इनमें से एक ग्राहक के OTP से पूरा करें।": "⚠️ You have 3 unfinished orders. Complete one with the customer OTP before taking a new one.",
  "टीम नहीं खुली": "Could not load team",
  "लॉगिन बाकी": "not logged in yet",
  "डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।": "Add delivery partners and see their commission and withdrawals.",

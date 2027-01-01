@@ -440,6 +440,7 @@ function Orders({ userId, manage, owner }) {
 
   return (
     <View>
+      <Button light title="🔄 रिफ्रेश" onPress={() => load()} />
       {orders === null && <Text style={styles.info}>लोड हो रहा है…</Text>}
       {orders?.length === 0 && <Text style={styles.info}>अभी कोई ऑर्डर नहीं है।</Text>}
       {orders?.map(o => (
@@ -828,6 +829,12 @@ function DeliveryPanel({ userId }) {
 
   return (
     <View>
+      <Button title="🔄 रिफ्रेश" onPress={() => load()} />
+      {active.length >= 3 && (
+        <View style={styles.card}>
+          <Text style={styles.price}>⚠️ आपके 3 ऑर्डर अधूरे हैं। नया ऑर्डर लेने से पहले इनमें से एक ग्राहक के OTP से पूरा करें।</Text>
+        </View>
+      )}
       <View style={styles.card}>
         <Text style={styles.muted}>आपकी ID: {orderNo(userId)}</Text>
         <Text style={styles.total}>₹{balance}</Text>
@@ -868,10 +875,11 @@ function DeliveryPanel({ userId }) {
         <View key={o.order_id} style={styles.card}>
           <Text style={styles.title}>ऑर्डर {orderNo(o.order_id)} · ₹{o.total_amount}</Text>
           <Text style={styles.muted}>{o.restaurant_name}</Text>
-          <Button title="स्वीकार करें" onPress={() => run('accept_delivery', { p_order: o.order_id })} />
+          {active.length < 3 && (
+            <Button title="स्वीकार करें" onPress={() => run('accept_delivery', { p_order: o.order_id })} />
+          )}
         </View>
       ))}
-      <Button light title="दोबारा लोड करें" onPress={() => load()} />
       <View style={styles.card}>
         <Text style={styles.title}>बैंक जानकारी</Text>
         <Field placeholder="खाताधारक का नाम" value={bank.account_holder} onChangeText={v => setBank({ ...bank, account_holder: v })} />
