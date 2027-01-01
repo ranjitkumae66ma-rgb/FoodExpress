@@ -15,7 +15,7 @@ adb exec-out screencap -p > screen.png
 python3 .github/ui.py "मालिक" "English"
 sleep 3
 adb exec-out screencap -p > screen-english.png
-python3 .github/ui.py "Owner / Admin" "Owner / Admin"
+python3 .github/ui.py "🏪  Owner / Admin" "🏪  Owner / Admin"
 sleep 3
 swipe_up
 sleep 1
