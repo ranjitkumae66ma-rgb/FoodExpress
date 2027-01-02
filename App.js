@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import * as Notifications from 'expo-notifications';
 import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
@@ -1066,7 +1067,32 @@ function PanelList({ onPick }) {
   );
 }
 
+// डिलीवरी ऐप बंद हो तब भी नए ऑर्डर की सूचना आए, इसके लिए इस फ़ोन का टोकन सहेजें
+let pushToken = null;
+async function registerPush() {
+  try {
+    await Notifications.setNotificationChannelAsync('orders', {
+      name: 'New orders', importance: Notifications.AndroidImportance.MAX,
+      sound: 'ringtone.wav', vibrationPattern: [0, 700, 400, 700]
+    });
+    const { granted } = await Notifications.requestPermissionsAsync();
+    if (!granted) return Alert.alert('सूचना की अनुमति दें', 'वरना ऐप बंद होने पर नए ऑर्डर का पता नहीं चलेगा।');
+    const { data } = await Notifications.getDevicePushTokenAsync();
+    const { error } = await supabase.rpc('save_push_token', { p_token: data });
+    if (!error) pushToken = data;
+  } catch (e) {
+    console.log('push setup failed', e.message);
+  }
+}
+
+async function logout() {
+  if (pushToken) await supabase.rpc('drop_push_token', { p_token: pushToken });
+  supabase.auth.signOut();
+}
+
 function DeliveryHome({ userId, role }) {
+  useEffect(() => { if (role === 'delivery') registerPush(); }, [role, userId]);
+
   return (
     <View>
       {role === 'delivery' ? <><OrderAlarm delivery /><DeliveryPanel userId={userId} /></> : (
@@ -1075,7 +1101,7 @@ function DeliveryHome({ userId, role }) {
           <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
         </View>
       )}
-      <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+      <Button light title="लॉगआउट" onPress={logout} />
     </View>
   );
 }

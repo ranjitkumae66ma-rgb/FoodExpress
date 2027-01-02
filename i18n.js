@@ -35,6 +35,8 @@ const EN = {
  "छिपा हुआ ✕": "Hidden ✕",
  "विज्ञापन हटाएँ": "Delete ad",
  "🔍 खाना खोजें": "🔍 Search food",
+ "सूचना की अनुमति दें": "Allow notifications",
+ "वरना ऐप बंद होने पर नए ऑर्डर का पता नहीं चलेगा।": "Otherwise you will not know about new orders while the app is closed.",
  "टीम नहीं खुली": "Could not load team",
  "लॉगिन बाकी": "not logged in yet",
  "डिलीवरी पार्टनर जोड़ें और उनका कमीशन व विड्रॉल देखें।": "Add delivery partners and see their commission and withdrawals.",
