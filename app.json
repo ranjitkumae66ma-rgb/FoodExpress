@@ -10,7 +10,7 @@
     },
     "android": {
       "package": "com.foodexpress.app",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#4A080C"

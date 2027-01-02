@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text as RNText, TextInput as RNTextInput, TouchableOpacity, StyleSheet, ScrollView,
-  Image, Alert as RNAlert, Dimensions, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration, Share
+  Image, Alert as RNAlert, Animated, Easing, Platform, StatusBar as RNStatusBar, KeyboardAvoidingView, BackHandler, Linking, Vibration, Share, RefreshControl
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -172,6 +172,15 @@ function Button({ title, onPress, disabled, light }) {
   );
 }
 
+// खुली हुई स्क्रीन की हर सूची यहाँ अपना load जोड़ती है; स्क्रीन नीचे खींचने पर सब ताज़ा होती हैं
+const refreshers = new Set();
+function useRefresh(load) {
+  useEffect(() => {
+    refreshers.add(load);
+    return () => { refreshers.delete(load); };
+  }, [load]);
+}
+
 // ZESTO के अक्षर एक-एक करके खुलते हैं और कुछ देर बाद दोबारा
 function AnimatedLogo() {
   const letters = useRef('ZESTO'.split('').map(() => new Animated.Value(0))).current;
@@ -293,6 +302,7 @@ function useMenu(all) {
     if (error) Alert.alert('मेन्यू नहीं खुला', error.message);
     setItems(data || []);
   }, [all]);
+  useRefresh(load);
   useEffect(() => { load(); }, [load]);
   return [items, load];
 }
@@ -302,12 +312,13 @@ function AdBanner({ active }) {
   const [ads, setAds] = useState([]);
   const [index, setIndex] = useState(0);
 
-  useEffect(() => {
-    if (!active) return;
-    supabase.from('ads').select('id, title, body, image_url').eq('is_active', true)
-      .order('created_at', { ascending: false }).limit(10)
-      .then(({ data }) => setAds(data || []));
-  }, [active]);
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('ads').select('id, title, body, image_url').eq('is_active', true)
+      .order('created_at', { ascending: false }).limit(10);
+    if (data) setAds(data);
+  }, []);
+  useRefresh(load);
+  useEffect(() => { if (active) load(); }, [active, load]);
 
   useEffect(() => {
     if (ads.length < 2) return;
@@ -347,6 +358,7 @@ function Ads() {
     if (error) Alert.alert('विज्ञापन नहीं खुले', error.message);
     setAds(data || []);
   }, []);
+  useRefresh(load);
 
   useEffect(() => {
     load();
@@ -532,7 +544,6 @@ function Shop({ onOrdered, active }) {
           <Button disabled={busy} title={busy ? 'रुकिए…' : 'ऑर्डर करें'} onPress={order} />
         </View>
       )}
-      <Button light title="मेन्यू दोबारा लोड करें" onPress={load} />
     </View>
   );
 }
@@ -564,6 +575,7 @@ function Orders({ userId, manage, owner }) {
     }
     setOrders(list);
   }, [userId, manage]);
+  useRefresh(load);
   useEffect(() => {
     load();
     // नया ऑर्डर और बदली हुई स्थिति बिना बटन दबाए दिखे
@@ -579,7 +591,6 @@ function Orders({ userId, manage, owner }) {
 
   return (
     <View>
-      <Button light title="🔄 रिफ्रेश" onPress={() => load()} />
       {orders === null && <Text style={styles.info}>लोड हो रहा है…</Text>}
       {orders?.length === 0 && <Text style={styles.info}>अभी कोई ऑर्डर नहीं है।</Text>}
       {orders?.map(o => (
@@ -620,7 +631,6 @@ function Orders({ userId, manage, owner }) {
           )}
         </View>
       ))}
-      <Button light title="दोबारा लोड करें" onPress={load} />
     </View>
   );
 }
@@ -756,6 +766,7 @@ function Team() {
       ...(invites.data || []).map(i => ({ id: null, phone: i.phone10, role: i.role }))
     ]);
   }, []);
+  useRefresh(load);
 
   useEffect(() => {
     load();
@@ -801,6 +812,7 @@ function Wallet() {
     if (error) Alert.alert('हिसाब नहीं खुला', error.message);
     else setRows(data);
   }, []);
+  useRefresh(load);
   useEffect(() => { load(); }, [load]);
 
   const sum = list => list.reduce((total, o) => total + Number(o.total_amount), 0);
@@ -819,7 +831,6 @@ function Wallet() {
         <Text style={styles.price}>बाकी: ₹{sum(all) - paidOut}</Text>
         <Text style={styles.muted}>यह हिसाब है। असली पैसा आपके BharatPe / Razorpay खाते और नकद में रहता है।</Text>
       </View>
-      <Button light title="दोबारा लोड करें" onPress={load} />
     </View>
   );
 }
@@ -844,6 +855,7 @@ function Payouts() {
       bank: banks.find(b => b.partner_id === p.id)
     })));
   }, []);
+  useRefresh(load);
   useEffect(() => { load(); }, [load]);
 
   const resolve = (request, paid) => Alert.alert(
@@ -874,7 +886,6 @@ function Payouts() {
           ))}
         </View>
       ))}
-      <Button light title="दोबारा लोड करें" onPress={load} />
     </View>
   );
 }
@@ -925,6 +936,7 @@ function DeliveryPanel({ userId }) {
     setOpen(available.data || []);
     setMine(list);
   }, [userId]);
+  useRefresh(load);
 
   useEffect(() => {
     load();
@@ -969,7 +981,6 @@ function DeliveryPanel({ userId }) {
 
   return (
     <View>
-      <Button title="🔄 रिफ्रेश" onPress={() => load()} />
       {active.length >= 3 && (
         <View style={styles.card}>
           <Text style={styles.price}>⚠️ आपके 3 ऑर्डर अधूरे हैं। नया ऑर्डर लेने से पहले इनमें से एक ग्राहक के OTP से पूरा करें।</Text>
@@ -1138,12 +1149,14 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [language, setLanguage] = useState('hi');
   const [panel, setPanel] = useState(ONLY_PANEL);
-  const [intro, setIntro] = useState(true);
+  const [intro, setIntro] = useState('name');
+  const [refreshing, setRefreshing] = useState(false);
   setLang(language);
 
   useEffect(() => {
-    const timer = setTimeout(() => setIntro(false), 2800);
-    return () => clearTimeout(timer);
+    const picture = setTimeout(() => setIntro('picture'), 2200);
+    const done = setTimeout(() => setIntro(null), 3700);
+    return () => { clearTimeout(picture); clearTimeout(done); };
   }, []);
 
   useEffect(() => {
@@ -1171,12 +1184,25 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([...refreshers].map(load => load()));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (intro) {
     return (
       <View style={[styles.safe, { justifyContent: 'center' }]}>
         <StatusBar style="light" />
-        <AnimatedLogo />
-        <Text style={styles.info}>{DELIVERY_APP ? 'डिलीवरी पार्टनर' : 'फ़ूड डिलीवरी'}</Text>
+        {intro === 'name' ? (
+          <>
+            <AnimatedLogo />
+            <Text style={styles.info}>{DELIVERY_APP ? 'डिलीवरी पार्टनर' : 'फ़ूड डिलीवरी'}</Text>
+          </>
+        ) : <Image source={require('./assets/background.jpg')} style={styles.splash} />}
       </View>
     );
   }
@@ -1184,7 +1210,8 @@ export default function App() {
   return (
     <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" overScrollMode="always"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={['#7A1F2E']} />}>
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.language} onPress={shareApp}>
             <Text style={styles.languageText}>📤 शेयर करें</Text>
@@ -1201,7 +1228,6 @@ export default function App() {
             {!panel ? <PanelList onPick={setPanel} /> : (
               <>
                 {!ONLY_PANEL && <Button light title="‹ सभी पैनल" onPress={() => setPanel(null)} />}
-                <Image source={require('./assets/background.jpg')} style={styles.hero} />
                 <Login panel={panel} />
               </>
             )}
@@ -1214,8 +1240,8 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#4A080C' },
-  container: { padding: 16, paddingTop: (RNStatusBar.currentHeight || 40) + 12, paddingBottom: 60 },
-  hero: { width: '100%', height: Dimensions.get('window').height * 0.36, resizeMode: 'contain', marginBottom: 10 },
+  container: { flexGrow: 1, padding: 16, paddingTop: (RNStatusBar.currentHeight || 40) + 12, paddingBottom: 60 },
+  splash: { width: '100%', height: '100%', resizeMode: 'contain' },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   language: { borderWidth: 1, borderColor: '#F2C66D', borderRadius: 16, paddingVertical: 5, paddingHorizontal: 14 },
   languageText: { color: '#F2C66D', fontWeight: 'bold' },
