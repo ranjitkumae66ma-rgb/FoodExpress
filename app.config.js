@@ -2,7 +2,10 @@
 const fs = require('fs');
 
 // Firebase से डाउनलोड की गई फ़ाइल रखते ही push चालू होगा
-const firebase = fs.existsSync('./google-services.json') ? { googleServicesFile: './google-services.json' } : {};
+// फ़ाइल में जिस ऐप का package दर्ज है, सिर्फ़ उसी build में लगती है (वरना build टूट जाता है)
+const services = fs.existsSync('./google-services.json') ? require('./google-services.json') : null;
+const firebase = name => services?.client.some(c => c.client_info.android_client_info.package_name === name)
+  ? { googleServicesFile: './google-services.json' } : {};
 const withSound = config => [...(config.plugins || []), ['expo-notifications', { sounds: ['./assets/ringtone.wav'] }]];
 
 module.exports = ({ config }) => {
@@ -19,7 +22,7 @@ module.exports = ({ config }) => {
   }
   // मुख्य ऐप (मालिक और स्टाफ)
   if (process.env.EXPO_PUBLIC_APP_VARIANT !== 'delivery') {
-    return { ...config, plugins: withSound(config), android: { ...config.android, ...firebase } };
+    return { ...config, plugins: withSound(config), android: { ...config.android, ...firebase(config.android.package) } };
   }
   return {
     ...config,
@@ -29,7 +32,7 @@ module.exports = ({ config }) => {
     android: {
       ...config.android,
       package: 'com.foodexpress.delivery',
-      ...firebase,
+      ...firebase('com.foodexpress.delivery'),
       adaptiveIcon: {
         ...config.android.adaptiveIcon,
         foregroundImage: './assets/adaptive-icon-delivery.png'
