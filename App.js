@@ -1067,7 +1067,7 @@ function PanelList({ onPick }) {
   );
 }
 
-// डिलीवरी ऐप बंद हो तब भी नए ऑर्डर की सूचना आए, इसके लिए इस फ़ोन का टोकन सहेजें
+// ऐप बंद हो तब भी नए ऑर्डर की सूचना आए (मालिक, स्टाफ, डिलीवरी), इसके लिए इस फ़ोन का टोकन सहेजें
 let pushToken = null;
 async function registerPush() {
   try {
@@ -1091,8 +1091,6 @@ async function logout() {
 }
 
 function DeliveryHome({ userId, role }) {
-  useEffect(() => { if (role === 'delivery') registerPush(); }, [role, userId]);
-
   return (
     <View>
       {role === 'delivery' ? <><OrderAlarm delivery /><DeliveryPanel userId={userId} /></> : (
@@ -1117,6 +1115,11 @@ function Home({ userId, panel, setPanel }) {
       });
   }, [userId]);
 
+  useEffect(() => {
+    // डिलीवरी ऐप में पार्टनर के, और मुख्य ऐप में मालिक व स्टाफ के फ़ोन पर सूचना
+    if (DELIVERY_APP ? role === 'delivery' : !CUSTOMER_APP && (role === 'owner' || role === 'staff')) registerPush();
+  }, [role, userId]);
+
   if (!role) return <Text style={styles.info}>लोड हो रहा है…</Text>;
 
   if (DELIVERY_APP) {
@@ -1133,7 +1136,7 @@ function Home({ userId, panel, setPanel }) {
       <View>
         <AnimatedLogo />
         <CustomerPanel userId={userId} />
-        <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+        <Button light title="लॉगआउट" onPress={logout} />
       </View>
     );
   }
@@ -1149,7 +1152,7 @@ function Home({ userId, panel, setPanel }) {
       {!current ? (
         <>
           <PanelList onPick={setPanel} />
-          <Button light title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+          <Button light title="लॉगआउट" onPress={logout} />
         </>
       ) : (
         <>
@@ -1159,7 +1162,7 @@ function Home({ userId, panel, setPanel }) {
             <View style={styles.card}>
               <Text style={styles.title}>यह पैनल आपके नंबर के लिए नहीं है।</Text>
               <Text style={styles.muted}>मालिक से अपना नंबर जुड़वाएँ, या दूसरे नंबर से लॉगिन करें।</Text>
-              <Button title="लॉगआउट" onPress={() => supabase.auth.signOut()} />
+              <Button title="लॉगआउट" onPress={logout} />
             </View>
           )}
           {allowed && panel === 'customer' && <CustomerPanel userId={userId} />}
