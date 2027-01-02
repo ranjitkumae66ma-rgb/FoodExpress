@@ -804,33 +804,61 @@ function Team() {
   );
 }
 
-function Wallet() {
+// ऑर्डर के हिसाब से पूरा कारोबार। स्टाफ को डेटाबेस के नियम से सिर्फ़ अपने रेस्टोरेंट के ऑर्डर मिलते हैं।
+function Wallet({ owner }) {
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('orders')
-      .select('total_amount, payment_method, delivery_assignments(commission)')
-      .eq('status', 'delivered');
-    if (error) Alert.alert('हिसाब नहीं खुला', error.message);
-    else setRows(data);
+    const all = [];
+    // 1000-1000 करके सारे ऑर्डर, ताकि कुल रकम अधूरी न रहे
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('orders')
+        .select('total_amount, payment_method, status, created_at, delivery_assignments(commission)')
+        .neq('status', 'cancelled').order('created_at').range(from, from + 999);
+      if (error) return Alert.alert('हिसाब नहीं खुला', error.message);
+      all.push(...data);
+      if (data.length < 1000) break;
+    }
+    setRows(all);
   }, []);
   useRefresh(load);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [load]);
 
+  if (!rows) return <Text style={styles.info}>लोड हो रहा है…</Text>;
   const sum = list => list.reduce((total, o) => total + Number(o.total_amount), 0);
-  const all = rows || [];
-  const paidOut = all.reduce((total, o) => total +
+  const done = rows.filter(o => o.status === 'delivered');
+  const running = rows.filter(o => o.status !== 'delivered');
+  const today = done.filter(o => new Date(o.created_at).toDateString() === new Date().toDateString());
+  const paidOut = done.reduce((total, o) => total +
     [].concat(o.delivery_assignments || []).reduce((n, a) => n + Number(a.commission || 0), 0), 0);
 
   return (
     <View>
       <View style={styles.card}>
-        <Text style={styles.muted}>कुल बिक्री ({all.length} डिलीवर ऑर्डर)</Text>
-        <Text style={styles.total}>₹{sum(all)}</Text>
-        <Text style={styles.price}>Cash: ₹{sum(all.filter(o => o.payment_method === 'cash'))}</Text>
-        <Text style={styles.price}>UPI: ₹{sum(all.filter(o => o.payment_method === 'upi'))}</Text>
-        <Text style={styles.price}>डिलीवरी बॉय की कमाई: ₹{paidOut}</Text>
-        <Text style={styles.price}>बाकी: ₹{sum(all) - paidOut}</Text>
-        <Text style={styles.muted}>यह हिसाब है। असली पैसा आपके BharatPe / Razorpay खाते और नकद में रहता है।</Text>
+        <Text style={styles.muted}>💰 कुल कारोबार (डिलीवर ऑर्डर: {done.length})</Text>
+        <Text style={styles.total}>₹{sum(done)}</Text>
+        <Text style={styles.price}>आज की बिक्री: ₹{sum(today)}</Text>
+        <Text style={styles.price}>Cash: ₹{sum(done.filter(o => o.payment_method === 'cash'))}</Text>
+        <Text style={styles.price}>UPI: ₹{sum(done.filter(o => o.payment_method === 'upi'))}</Text>
+        <Text style={styles.price}>चालू ऑर्डर ({running.length}): ₹{sum(running)}</Text>
+        {owner && <Text style={styles.price}>डिलीवरी बॉय की कमाई: ₹{paidOut}</Text>}
+        {owner && <Text style={styles.price}>बाकी: ₹{sum(done) - paidOut}</Text>}
+        <Text style={styles.muted}>यह रकम ऑर्डर के हिसाब से है, बैंक से जाँची हुई नहीं। UPI का पैसा BharatPe में ज़रूर मिलाएँ।</Text>
+      </View>
+    </View>
+  );
+}
+
+function StaffPanel({ userId }) {
+  const [tab, setTab] = useState('orders');
+  return (
+    <View>
+      <Tabs tabs={[['orders', 'सभी ऑर्डर'], ['wallet', 'वॉलेट']]} tab={tab} setTab={setTab} />
+      <View style={{ marginTop: 12 }}>
+        {tab === 'orders' ? <Orders userId={userId} manage /> : <Wallet />}
       </View>
     </View>
   );
@@ -900,7 +928,7 @@ function OwnerPanel({ userId }) {
         {tab === 'menu' && <Admin />}
         {tab === 'orders' && <Orders userId={userId} manage owner />}
         {tab === 'ads' && <Ads />}
-        {tab === 'wallet' && <Wallet />}
+        {tab === 'wallet' && <Wallet owner />}
         {tab === 'payouts' && <Payouts />}
         {tab === 'team' && <><Team /><GetDeliveryApp /></>}
       </View>
@@ -1167,7 +1195,7 @@ function Home({ userId, panel, setPanel }) {
           )}
           {allowed && panel === 'customer' && <CustomerPanel userId={userId} />}
           {allowed && panel === 'owner' && <OwnerPanel userId={userId} />}
-          {allowed && panel === 'staff' && <Orders userId={userId} manage />}
+          {allowed && panel === 'staff' && <StaffPanel userId={userId} />}
         </>
       )}
     </View>
