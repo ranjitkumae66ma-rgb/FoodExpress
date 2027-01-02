@@ -297,6 +297,141 @@ function useMenu(all) {
   return [items, load];
 }
 
+// ग्राहक को मेन्यू के ऊपर रेस्टोरेंट के विज्ञापन; हर 4 सेकंड में अगला
+function AdBanner({ active }) {
+  const [ads, setAds] = useState([]);
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    supabase.from('ads').select('id, title, body, image_url').eq('is_active', true)
+      .order('created_at', { ascending: false }).limit(10)
+      .then(({ data }) => setAds(data || []));
+  }, [active]);
+
+  useEffect(() => {
+    if (ads.length < 2) return;
+    const timer = setInterval(() => setIndex(i => i + 1), 4000);
+    return () => clearInterval(timer);
+  }, [ads.length]);
+
+  if (!ads.length) return null;
+  const ad = ads[index % ads.length];
+  return (
+    <TouchableOpacity style={styles.banner} activeOpacity={0.9} onPress={() => setIndex(i => i + 1)}>
+      {!!ad.image_url && <Image source={{ uri: imageUri(ad.image_url) }} style={styles.bannerImage} />}
+      <View style={styles.bannerText}>
+        <Text style={styles.bannerTitle}>{ad.title}</Text>
+        {!!ad.body && <Text style={styles.bannerBody}>{ad.body}</Text>}
+        {ads.length > 1 && (
+          <Text style={styles.dots}>{ads.map((a, i) => (i === index % ads.length ? '●' : '○')).join(' ')}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const EMPTY_AD = { id: null, title: '', body: '', image_url: null, is_active: true };
+
+function Ads() {
+  const [ads, setAds] = useState([]);
+  const [restaurants, setRestaurants] = useState([]);
+  const [form, setForm] = useState(EMPTY_AD);
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (key, value) => setForm(old => ({ ...old, [key]: value }));
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('ads')
+      .select('id, restaurant_id, title, body, image_url, is_active').order('created_at', { ascending: false });
+    if (error) Alert.alert('विज्ञापन नहीं खुले', error.message);
+    setAds(data || []);
+  }, []);
+
+  useEffect(() => {
+    load();
+    supabase.from('restaurants').select('id, name').order('created_at')
+      .then(({ data }) => setRestaurants(data || []));
+  }, [load]);
+
+  const pick = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.6
+    });
+    if (!result.canceled) setPhoto(result.assets[0]);
+  };
+
+  const reset = () => { setForm(EMPTY_AD); setPhoto(null); };
+
+  const save = async () => {
+    const restaurantId = form.restaurant_id || restaurants[0]?.id;
+    if (!form.title.trim()) return Alert.alert('विज्ञापन का शीर्षक लिखें');
+    if (!restaurantId) return Alert.alert('कोई रेस्टोरेंट नहीं मिला');
+    setBusy(true);
+    try {
+      let imageUrl = form.image_url;
+      if (photo) {
+        const type = photo.mimeType || 'image/jpeg';
+        const path = restaurantId + '/ad-' + Date.now() + '.' + (type.split('/')[1] || 'jpg');
+        const body = await (await fetch(photo.uri)).arrayBuffer();
+        const upload = await supabase.storage.from('menu-images').upload(path, body, { contentType: type });
+        if (upload.error) throw upload.error;
+        imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl;
+      }
+      const row = {
+        restaurant_id: restaurantId, title: form.title.trim(), body: (form.body || '').trim() || null,
+        image_url: imageUrl, is_active: form.is_active
+      };
+      const { error } = form.id
+        ? await supabase.from('ads').update(row).eq('id', form.id).select().single()
+        : await supabase.from('ads').insert(row).select().single();
+      if (error) throw error;
+      reset();
+      load();
+      Alert.alert('सेव हो गया');
+    } catch (e) {
+      Alert.alert('सेव नहीं हुआ', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = () => RNAlert.alert(tr('विज्ञापन हटाएँ?'), form.title, [
+    { text: tr('नहीं') },
+    { text: tr('हटाएँ'), style: 'destructive', onPress: async () => {
+      const { error } = await supabase.from('ads').delete().eq('id', form.id);
+      if (error) return Alert.alert('नहीं हो पाया', error.message);
+      reset();
+      load();
+    } }
+  ]);
+
+  const preview = photo?.uri || imageUri(form.image_url);
+
+  return (
+    <View>
+      <View style={styles.card}>
+        <Text style={styles.title}>{form.id ? 'विज्ञापन बदलें' : 'नया विज्ञापन'}</Text>
+        {!!preview && <Image source={{ uri: preview }} style={styles.photo} />}
+        <Button light title="फ़ोटो चुनें" onPress={pick} />
+        <Field placeholder="शीर्षक (जैसे: आज 20% छूट)" maxLength={80} value={form.title} onChangeText={v => set('title', v)} />
+        <Field placeholder="विवरण (ज़रूरी नहीं)" multiline maxLength={200} value={form.body || ''} onChangeText={v => set('body', v)} />
+        <Button light title={form.is_active ? 'ग्राहकों को दिख रहा है ✓' : 'छिपा हुआ ✕'}
+          onPress={() => set('is_active', !form.is_active)} />
+        <Button disabled={busy} title={busy ? 'रुकिए…' : 'सेव करें'} onPress={save} />
+        {!!form.id && <Button light title="विज्ञापन हटाएँ" onPress={remove} />}
+        {!!form.id && <Button light title="बदलाव छोड़ें" onPress={reset} />}
+      </View>
+      {ads.map(ad => (
+        <TouchableOpacity key={ad.id} style={styles.card} onPress={() => { setForm(ad); setPhoto(null); }}>
+          <Text style={styles.title}>📢 {ad.title}</Text>
+          {!ad.is_active && <Text style={styles.muted}>छिपा हुआ ✕</Text>}
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
 function Shop({ onOrdered, active }) {
   const [items, load] = useMenu(false);
   const [cart, setCart] = useState({});
@@ -305,8 +440,10 @@ function Shop({ onOrdered, active }) {
   const [spot, setSpot] = useState('');
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
 
   useEffect(() => { if (active) load(); }, [active, load]);
+  const shown = (items || []).filter(i => i.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   const chosen = (items || []).filter(i => cart[i.id]);
   const total = chosen.reduce((sum, i) => sum + Number(i.price) * cart[i.id], 0);
@@ -358,8 +495,10 @@ function Shop({ onOrdered, active }) {
     <View>
       {items === null && <Text style={styles.info}>लोड हो रहा है…</Text>}
       {items?.length === 0 && <Text style={styles.info}>अभी मेन्यू में कोई आइटम नहीं है।</Text>}
-      {items?.map(item => (
-        <View key={item.id} style={styles.card}>
+      <AdBanner active={active} />
+      {items?.length > 0 && <Field placeholder="🔍 खाना खोजें" value={search} onChangeText={setSearch} />}
+      {shown.map(item => (
+        <View key={item.id} style={[styles.card, { marginTop: 12, marginBottom: 0 }]}>
           {!!item.image_url && <Image source={{ uri: imageUri(item.image_url) }} style={styles.photo} />}
           <Text style={styles.title}>{item.name}</Text>
           {!!item.description && <Text style={styles.muted}>{item.description}</Text>}
@@ -744,10 +883,11 @@ function OwnerPanel({ userId }) {
   const [tab, setTab] = useState('menu');
   return (
     <View>
-      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['wallet', 'वॉलेट'], ['payouts', 'कमीशन'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
+      <Tabs tabs={[['menu', 'मेन्यू एडिट'], ['orders', 'सभी ऑर्डर'], ['ads', '📢 विज्ञापन'], ['wallet', 'वॉलेट'], ['payouts', 'कमीशन'], ['team', 'टीम']]} tab={tab} setTab={setTab} />
       <View style={{ marginTop: 12 }}>
         {tab === 'menu' && <Admin />}
         {tab === 'orders' && <Orders userId={userId} manage owner />}
+        {tab === 'ads' && <Ads />}
         {tab === 'wallet' && <Wallet />}
         {tab === 'payouts' && <Payouts />}
         {tab === 'team' && <><Team /><GetDeliveryApp /></>}
@@ -1085,17 +1225,26 @@ const styles = StyleSheet.create({
     textShadowColor: '#000', textShadowOffset: { width: 2, height: 3 }, textShadowRadius: 6
   },
   info: { color: '#FFF1D6', textAlign: 'center', marginVertical: 12 },
-  card: { backgroundColor: '#FFF8EC', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#F2C66D' },
-  title: { color: '#681C28', fontWeight: 'bold', fontSize: 17 },
+  card: {
+    backgroundColor: '#FFFBF4', borderRadius: 22, padding: 18, marginBottom: 14,
+    elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }
+  },
+  title: { color: '#5A1520', fontWeight: '800', fontSize: 19 },
   muted: { color: '#775B50', marginTop: 5 },
   price: { color: '#681C28', fontWeight: 'bold', fontSize: 18, marginTop: 8 },
-  photo: { width: '100%', height: 170, borderRadius: 10, marginVertical: 8 },
+  photo: { width: '100%', height: 190, borderRadius: 16, marginBottom: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   total: { color: '#681C28', fontWeight: '900', fontSize: 36, marginTop: 4 },
   qty: { color: '#681C28', fontSize: 18, fontWeight: 'bold', marginTop: 8 },
-  input: { borderWidth: 1, borderColor: '#D8BDAA', borderRadius: 10, padding: 12, color: '#222', fontSize: 16, marginTop: 10, backgroundColor: '#fff' },
-  button: { backgroundColor: '#681C28', borderWidth: 1, borderColor: '#F2C66D', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 18, alignItems: 'center', marginTop: 10 },
-  buttonLight: { backgroundColor: '#FFF1D6' },
+  input: { borderWidth: 1, borderColor: '#EAD7C3', borderRadius: 16, padding: 14, color: '#222', fontSize: 16, marginTop: 10, backgroundColor: '#fff' },
+  button: { backgroundColor: '#7A1F2E', borderRadius: 28, paddingVertical: 13, paddingHorizontal: 20, alignItems: 'center', marginTop: 10, elevation: 3 },
+  buttonLight: { backgroundColor: '#FFEBC2' },
   buttonText: { color: '#FFF8EC', fontWeight: 'bold', fontSize: 15 },
+  banner: { borderRadius: 22, overflow: 'hidden', backgroundColor: '#F2C66D', marginBottom: 4, elevation: 6 },
+  bannerImage: { width: '100%', aspectRatio: 16 / 9 },
+  bannerText: { padding: 14 },
+  bannerTitle: { color: '#4A080C', fontWeight: '900', fontSize: 20 },
+  bannerBody: { color: '#5A1520', marginTop: 4 },
+  dots: { color: '#7A1F2E', textAlign: 'center', marginTop: 8 },
   buttonTextLight: { color: '#681C28' }
 });
